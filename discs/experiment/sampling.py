@@ -25,17 +25,35 @@ class Experiment:
 
   def _initialize_model_and_sampler(self, rnd, model, sampler):
     """Initializes model params, sampler state and gets the initial samples."""
+    rng_param, rng_x0, rng_state = jax.random.split(rnd, num=3)
 
     if self.config.evaluator == 'co_eval':
       sampler_init_state_fn = jax.vmap(sampler.make_init_state)
+      model_init_params_fn = model.make_init_params
     else:
       sampler_init_state_fn = sampler.make_init_state
-    model_init_params_fn = model.make_init_params
-    rng_param, rng_x0, rng_state = jax.random.split(rnd, num=3)
+      model_init_params_fn = model.make_init_params
+    
     # params of the model
-    params = model_init_params_fn(
-        jax.random.split(rng_param, self.config.num_models)
-    )
+    if self.config.num_models == 1: 
+      # TODO: unsafe specific operations due the the jax version, works for the case when num_models=1 for bernoulli, categorical, ising, potts and fhmm
+      params = model_init_params_fn(rnd)
+    else:
+      # TODO: unsafe specific operations due the the jax version, works for the case when sampling cops
+      params = model_init_params_fn(
+          jax.random.split(rng_param, self.config.num_models)
+      )
+
+    # # params of the model, debug for new jax version
+    # subkeys = jax.random.split(rng_param, self.config.num_models)
+    # params = jax.vmap(model_init_params_fn)(subkeys)
+    # print("debug:", len(params),params['params'].shape)
+    # # TODO: need specify for different models
+    # if self.config.num_models == 1:
+    #   params['params'] = params['params'][0]
+    # elif self.config.co_opt_prob is True:
+    #   params = model_init_params_fn(rng_param)
+
     # initial samples
     num_samples = self.config.batch_size * self.config.num_models
     x0 = model.get_init_samples(rng_x0, num_samples)

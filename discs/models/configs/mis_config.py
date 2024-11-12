@@ -7,7 +7,7 @@ def get_config():
           name='mis',
           graph_type='ertest',
           cfg_str='r-800',
-          data_root='./sco/',
+          data_root='/mnt/data1/wcg/DISCS-DATA/sco/',
           penalty=1.001,
       )
   )

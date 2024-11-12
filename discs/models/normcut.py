@@ -39,7 +39,7 @@ class NormCut(comb_ebm.CombEBM):
           rng, shape=(self.num_nodes - self.num_categories,),
           minval=0, maxval=self.num_categories)
       joint = jnp.concatenate([base, more], axis=0)
-      return jax.random.shuffle(shuffle_rng, joint)
+      return jax.random.permutation(shuffle_rng, joint, independent=True)
     return jax.vmap(init_fn)(rng)
 
   def get_cut_sizes(self, params, x):

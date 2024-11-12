@@ -7,7 +7,7 @@ def get_config():
           name='normcut',
           graph_type='nets',
           cfg_str='r-INCEPTION',
-          data_root='./sco/',
+          data_root='/mnt/data1/wcg/DISCS-DATA/sco/',
           stype='quad',
       )
   )

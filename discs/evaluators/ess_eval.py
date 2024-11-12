@@ -4,6 +4,7 @@ from discs.evaluators import abstractevaluator
 import jax.numpy as jnp
 import tensorflow as tf
 import tensorflow_probability as tfp
+from tensorflow_probability.substrates.jax import mcmc
 
 class ESSevaluator(abstractevaluator.AbstractEvaluator):
   """ESS evaluator class."""
@@ -32,9 +33,10 @@ class ESSevaluator(abstractevaluator.AbstractEvaluator):
 
   def _get_ess(self, rnd_ess, mapped_samples):
     """Computes the mean ESS over the chains."""
-    mapped_samples = mapped_samples.astype(jnp.float32)
+    mapped_samples = jnp.asarray(mapped_samples, dtype=jnp.float32)
     tf.config.experimental.enable_tensor_float_32_execution(False)
-    ess_of_chains = tfp.substrates.jax.mcmc.effective_sample_size(
+    # debug: replace "tfp.substrates.jax.mcmc.diagnostic.effective_sample_size" with "mcmc.diagnostic.effective_sample_size"
+    ess_of_chains = mcmc.diagnostic.effective_sample_size(
         mapped_samples
     )
     ess_of_chains = jnp.nan_to_num(ess_of_chains, nan=1.0)

@@ -7,7 +7,7 @@ def get_config():
           name='maxclique',
           graph_type='rb',
           cfg_str='_',
-          data_root='./sco/',
+          data_root='/mnt/data1/wcg/DISCS-DATA/sco/',
       )
   )
   model_config['save_dir_name'] = model_config['name']
