@@ -116,9 +116,6 @@ class Experiment:
         params = jax.device_put_replicated(params, jax.local_devices())
         state = jax.device_put_replicated(state, jax.local_devices())
     x = jnp.reshape(x, x_shape)
-
-    print('x shape: ', x.shape)
-    print('state shape: ', state['steps'].shape)
     return params, x, state, bshape
 
   def _compile_sampler_step(self, step_fn):
@@ -236,6 +233,8 @@ class Sampling_Experiment(Experiment):
       bshape,
       model,
   ):
+    import time
+    start = time.time()
     """Generates the chain of samples."""
     assert self.config.num_models == 1
     (chain, acc_ratios, hops, running_time, samples) = (
@@ -257,16 +256,20 @@ class Sampling_Experiment(Experiment):
 
     # burn in
     burn_in_length = int(self.config.chain_length * self.config.ess_ratio) + 1
+    print('start burn in, takes time: ', time.time() - start)
     for step in tqdm.tqdm(range(1, burn_in_length)):
       rng = jax.random.fold_in(rng, step)
       step_rng = fn_reshape(jax.random.split(rng, math.prod(bshape)))
+      import time
+      s = time.time()
       new_x, state, acc = stp_burnin(
           rng=step_rng,
           x=x,
           model_param=params,
           state=state,
       )
-
+      print('burn in time of one step: ', time.time() - s)
+      print('_'*100)
       if (
           self.config.save_samples or self.config.get_estimation_error
       ) and step % self.config.save_every_steps == 0:
