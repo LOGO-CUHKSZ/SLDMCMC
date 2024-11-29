@@ -13,6 +13,7 @@ import importlib
 from discs.experiment.sampling import Sampling_Experiment
 import tqdm
 from .mcmc import MCMCScoreEstimator
+import functools
 
     
 class ScoreEstimation(Sampling_Experiment): # TODO: discrete sampler
@@ -121,28 +122,9 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
         
         # Initialize SL parameters
         self.sigma = config.sampler.sigma  # Assuming sigma is specified in the config
-
-        # # Initialize Score Estimator params
-        # self.reparametrize = False
-        # self.default_step_size = 1e-5
-        # self.step_size = 1e-5
-        # self.use_last_mcmc_iterate = True
-        # self.last_mcmc_iterate = None
-        # self.return_nabla_log_p_t = False
-        # self.n_mcmc_samples = config.sampler.n_mcmc_steps
-        # self.keep_mcmc_length = self.n_mcmc_samples if int(0.5 * config.sampler.n_mcmc_steps) < 0 else int(0.5 * config.sampler.n_mcmc_steps)
-        # self.n_mcmc_chains = 4
-        # self.target_acceptance = 0.75
-        # self.use_gradient_observable = False
-
-
-
-
-
-
         
         # TODO: need to fix the jit compilation issues
-        mc_est = MCMCScoreEstimator(
+        self.score_est = MCMCScoreEstimator(
             reparametrize=False,
             use_gradient_observable=False,
             step_size=1e-5,
@@ -150,7 +132,7 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
             n_mcmc_chains=4,
             keep_mcmc_length=int(0.5 * config.sampler.n_mcmc_steps)
         )
-        self.score_est  = lambda y_k, t_k, sigma, alpha, model_param: mc_est.__call__(y_k, t_k, sigma, alpha, model_param)
+        # self.score_est  = lambda y_k, t_k, sigma, alpha, model_param: mc_est.__call__(y_k, t_k, sigma, alpha, model_param)
         
         # Define alpha
         algorithm_name = config.sampler.algorithm_name
@@ -185,7 +167,9 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
         if config.sampler.score_type == 'nabla_log_p_t':
             self.sde_solver_step = integration_step_nabla_log_p_t
         elif config.sampler.score_type == 'mc':
-            self.sde_solver_step = integration_step_mc_est
+            self.sde_solver_step = functools.partial(integration_step_mc_est, mc_est=self.score_est, sigma=self.sigma, alpha=self.alpha, use_exponential_integrator=config.sampler.use_exponential_integrator)
+            # self.sde_solver_step = lambda y, next_t, t, model_param, subkey: integration_step_mc_est(
+            #                             y, self.score_est, next_t, t, self.sigma, self.alpha, model_param, self.config.sampler.use_exponential_integrator, subkey)
         elif config.sampler.score_type == 'mc_grad':
             self.sde_solver_step = integration_step_mc_est_grad
         elif config.sampler.score_type == 'mc_reparam':
@@ -235,15 +219,11 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
         # Solve the SDE with selected step size
         k = state['sde_step']
         y = self.sde_solver_step(
-            y, 
-            self.score_est, 
-            self.ts[k + 1], 
-            self.ts[k], 
-            self.sigma, 
-            self.alpha, 
-            model_param,
-            self.config.sampler.use_exponential_integrator, 
-            subkey
+            y_k=y, 
+            t_k_p_1=self.ts[k + 1], 
+            t_k=self.ts[k], 
+            model_param=model_param,
+            rng_key=subkey
         )
         print('update state')
         new_state = self.update_sampler_state(state)

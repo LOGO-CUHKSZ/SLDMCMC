@@ -349,7 +349,6 @@ class MCMCScoreEstimator:
             grad (jnp.ndarray): Gradient of the log-likelihood of the target distribution
         """
         sum_indexes = tuple([i+1 for i in range(len(x.shape)-1)])
-    
         log_prob_pi, grad_pi = log_prob_and_grad(x)
         log_prob = log_prob_pi - 0.5 * jnp.sum(jnp.square(alpha.alpha(t) * x - y), axis=sum_indexes) / (jnp.square(sigma) * t)
         grad = grad_pi + (alpha.g(t) / jnp.square(sigma)) * ((y / jnp.sqrt(t)) - alpha.g(t) * x)
@@ -400,7 +399,7 @@ class MCMCScoreEstimator:
         self.step_size = new_step_size # TODO: check the jax compilation issue
         return xs
 
-    def __call__(self, y, t, sigma, alpha, model_param, last_mcmc_iterate=None):
+    def __call__(self, y, t, sigma, alpha, model_param):
         """Markov-Chain-Monte-Carlo estimator for the score of the noise distribution
 
             if self.use_gradient_observable is True, the gradient of the target distribution is used as an observable
@@ -417,13 +416,13 @@ class MCMCScoreEstimator:
 
         # Reshape y if needed
         orig_shape = y.shape
-        # if self.n_mcmc_chains > 1:
-        y = jnp.tile(y, (self.n_mcmc_chains, 1, *(1,) * (len(y.shape) - 1))).reshape((-1, *y.shape[1:]))
+        y = jnp.tile(y, (self.n_mcmc_chains, *(1,) * (len(y.shape)))).reshape((self.n_mcmc_chains*orig_shape[0], *orig_shape[1:])) # shape (n_mcmc_chains*batch_size, *data_shape)
+
         log_prob_and_grad = lambda z: get_log_prob_and_grad(z, y, t, sigma, alpha, model_param)
 
         # Initial sample
-        if self.use_last_mcmc_iterate and last_mcmc_iterate is not None:
-            x0 = last_mcmc_iterate
+        if self.use_last_mcmc_iterate and self.last_mcmc_iterate is not None:
+            x0 = self.last_mcmc_iterate
         else:
             if self.reparametrize:
                 x0 = jnp.zeros_like(y / alpha.alpha(t))
@@ -433,15 +432,16 @@ class MCMCScoreEstimator:
         # Initialize the very first step size of MALA
         if (isinstance(self.step_size, type(self.default_step_size))) and (self.step_size == self.default_step_size):
             # Run for a long time
-            x0 = self.sample(x0, self.step_size, lambda x: self.cond_score(x, y, t, sigma, alpha, log_prob_and_grad), manual_n_steps=50 * self.n_mcmc_samples)[-1].copy()
-        
+            # x0 = self.sample(x0, self.step_size, lambda x: self.cond_score(x, y, t, sigma, alpha, log_prob_and_grad), manual_n_steps=5 * self.n_mcmc_samples)[-1].copy()
+            x0 = self.sample(x0, self.step_size, lambda x: self.cond_score(x, y, t, sigma, alpha, log_prob_and_grad), manual_n_steps=self.n_mcmc_samples)[-1]
+
         # Sample with MCMC starting
         xs = self.sample(x0, self.step_size, lambda x: self.cond_score(x, y, t, sigma, alpha, log_prob_and_grad))
         xs = xs[-self.keep_mcmc_length:]
         
-        # # Store the last MCMC step
-        # if self.use_last_mcmc_iterate:
-        #     last_mcmc_iterate = xs[-1] #TODO: jax compilation issue: change on global variable
+        # Store the last MCMC step
+        if self.use_last_mcmc_iterate:
+            self.last_mcmc_iterate = xs[-1]
         
         # Compute the gradient of the samples
         if self.use_gradient_observable:
@@ -456,7 +456,6 @@ class MCMCScoreEstimator:
             grad_xs_mean = grad_xs.mean(axis=0)
         xs_mean = xs.mean(axis=0)
 
-        # if self.n_mcmc_chains > 1:
         if self.use_gradient_observable:
             grad_xs_mean = grad_xs.reshape((-1, *orig_shape)).mean(axis=0)
         xs_mean = xs.reshape((-1, *orig_shape)).mean(axis=0)

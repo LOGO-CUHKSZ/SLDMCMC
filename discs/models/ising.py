@@ -14,6 +14,7 @@ class Ising(abstractmodel.AbstractModel):
     self.lambdaa = config.lambdaa
     self.init_sigma = config.init_sigma
     self.mu = config.mu
+    self.steps = 0
 
   def make_init_params(self, rnd):
     params = {}
