@@ -68,7 +68,7 @@ def integration_step_nabla_log_p_t(y_k, nabla_log_p_t, t_k_p_1, t_k, sigma, alph
     return y_k_p_1
 
 
-# @partial(jax.jit, static_argnames=('mc_est', 'alpha', 'use_exponential_integrator'))
+@partial(jax.jit, static_argnames=('mc_est',))
 def integration_step_mc_est(y_k, mc_est, t_k_p_1, t_k, sigma, alpha, model_param, use_exponential_integrator=None, rng_key=0):
     """Do a single step of integration (either EM or EI) for the given SDE using JAX.
     Args:

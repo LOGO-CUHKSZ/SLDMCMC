@@ -54,8 +54,7 @@ def log_prob_multivariate_normal_diag(samples, mean, variance, sum_indexes):
     ret /= variance
     return ret.squeeze()
     
-# @partial(jax.jit, static_argnames=('score','n_steps', 'return_intermediates', 'return_intermediates_gradients'))
-# @jax.jit
+
 def ula_mcmc(x0, step_size, score, n_steps, rng_key, return_intermediates=False, return_intermediates_gradients=False):
     """Perform multiple steps of the ULA algorithm
 
@@ -97,8 +96,6 @@ def ula_mcmc(x0, step_size, score, n_steps, rng_key, return_intermediates=False,
     return lax.cond(return_intermediates, return_intermediates_fn, lambda _: x, operand=None)
     
 
-# @partial(jax.jit, static_argnames=('log_prob_and_grad', 'n_steps', 'return_intermediates', 'return_intermediates_gradients'))
-# @jax.jit
 def mala_mcmc(
         x0,
         step_size,
@@ -209,8 +206,6 @@ def mala_mcmc(
         return x, step_size
 
 
-# @partial(jax.jit, static_argnames=('score'))
-@jax.jit
 def underdamped_langevin_mcmc(x0, step_size, friction, lipschitz_cte, score, n_steps, rng_key, return_intermediates=False):
     """Perform multiple steps of the Underdamped Langevin algorithm by Sachs et al. (2017) using JAX
 
@@ -319,22 +314,6 @@ class MCMCScoreEstimator:
         self.step_size = self.default_step_size
         self.last_mcmc_iterate = None
 
-    # def get_log_prob_grad(self, x):
-    #     """Computes the gradient of the target's log-likelihood
-
-    #     Args:
-    #         x (jnp.ndarray): Input states
-
-    #     Returns:
-    #         grad (jnp.ndarray with the same shape as x): Gradients
-    #     """
-    #     flatten_shape = x.shape,(-1, *x.shape[2:])
-    #     if self.log_prob_and_grad is not None:
-    #         ret = self.log_prob_and_grad(x.reshape((-1, *flatten_shape)))[1]
-    #     else:
-    #         ret = self.log_prob_grad(x.reshape((-1, *flatten_shape)))
-    #     return ret.reshape(x.shape)
-
     def cond_score_reparam(self, z, y, t, sigma, alpha, log_prob_and_grad):
         """Score of p_t(z | y) (with unnormalized likelihood if log_prob_and_grad is not None)
 
@@ -395,12 +374,7 @@ class MCMCScoreEstimator:
             return self.cond_score_reparam(w, y, t, sigma, alpha, log_prob_and_grad)
         else:
             return self.cond_score_non_reparam(w, y, t, sigma, alpha, log_prob_and_grad)
-        # # use lax.cond
-        # return lax.cond(self.reparametrize, lambda _: self.cond_score_reparam(w, y, t, sigma, alpha, log_prob_and_grad), 
-        #                 lambda _: self.cond_score_non_reparam(w, y, t, sigma, alpha, log_prob_and_grad), operand=None)
 
-
-    # @jit(static_argnames=('log_prob_and_grad','log_prob_grad'))
     def sample(self, x0, step_size, target_fn, manual_n_steps=None):
         """Sample a given target distribution using ULA or MALA
 
@@ -426,7 +400,6 @@ class MCMCScoreEstimator:
         self.step_size = new_step_size # TODO: check the jax compilation issue
         return xs
 
-    # @jax.jit
     def __call__(self, y, t, sigma, alpha, model_param, last_mcmc_iterate=None):
         """Markov-Chain-Monte-Carlo estimator for the score of the noise distribution
 

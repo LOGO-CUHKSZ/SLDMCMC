@@ -121,6 +121,25 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
         
         # Initialize SL parameters
         self.sigma = config.sampler.sigma  # Assuming sigma is specified in the config
+
+        # # Initialize Score Estimator params
+        # self.reparametrize = False
+        # self.default_step_size = 1e-5
+        # self.step_size = 1e-5
+        # self.use_last_mcmc_iterate = True
+        # self.last_mcmc_iterate = None
+        # self.return_nabla_log_p_t = False
+        # self.n_mcmc_samples = config.sampler.n_mcmc_steps
+        # self.keep_mcmc_length = self.n_mcmc_samples if int(0.5 * config.sampler.n_mcmc_steps) < 0 else int(0.5 * config.sampler.n_mcmc_steps)
+        # self.n_mcmc_chains = 4
+        # self.target_acceptance = 0.75
+        # self.use_gradient_observable = False
+
+
+
+
+
+
         
         # TODO: need to fix the jit compilation issues
         mc_est = MCMCScoreEstimator(
@@ -175,7 +194,11 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
             self.sde_solver_step = integration_step_mc_est_grad_reparam
         else:
             raise NotImplementedError(f'Score type {config.sampler.score_type} not supported.')
-
+        
+    def reset(self):
+        """Reset the step size adaptation and the last mcmc iterate"""
+        self.step_size = self.default_step_size
+        self.last_mcmc_iterate = None
 
     def make_init_state(self, rng):
         """Init sampler state."""
