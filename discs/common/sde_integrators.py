@@ -84,12 +84,16 @@ def integration_step_mc_est(y_k, mc_est, t_k_p_1, t_k, sigma, alpha, model_param
     delta = t_k_p_1 - t_k
     rng_key, subkey = random.split(rng_key) if rng_key is not None else (None, None)
 
-    if use_exponential_integrator:
-        y_k_p_1 = y_k + (alpha.alpha(t_k_p_1) - alpha.alpha(t_k)) *  mc_est(y_k, t_k, sigma, alpha, model_param)
+    def exponential_integrator_case(_):
+        y_k_p_1 = y_k + (alpha.alpha(t_k_p_1) - alpha.alpha(t_k)) * mc_est(y_k, t_k, sigma, alpha, model_param)
         y_k_p_1 += sigma * jnp.sqrt(delta) * random.normal(subkey, shape=y_k.shape)
-    else:
+        return y_k_p_1
+
+    def euler_maruyama_case(_):
         y_k_p_1 = y_k + delta * alpha.alpha_dot(t_k) * mc_est(y_k, t_k, sigma, alpha, model_param)
         y_k_p_1 += sigma * jnp.sqrt(delta) * random.normal(subkey, shape=y_k.shape)
+        return y_k_p_1
+    y_k_p_1 = jax.lax.cond(use_exponential_integrator, exponential_integrator_case, euler_maruyama_case, operand=None)
     return y_k_p_1
 
 

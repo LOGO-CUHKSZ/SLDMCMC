@@ -78,23 +78,18 @@ class AlphaLogLinear(Alpha):
             raise ValueError('a has to be greater or equal than 1 (currently {:.2e}).'.format(a))
         self.a = a
 
-    @jax.jit
     def g(self, t):
         return jnp.pow(t, self.a / 2.)
     
-    @jax.jit
     def g_inv(self, t):
         return jnp.pow(t, 2. / self.a)
     
-    @jax.jit
     def alpha(self, t):
         return jnp.pow(t, (self.a + 1.) / 2.)
 
-    @jax.jit
     def alpha_dot(self, t):
         return (self.a + 1.) * jnp.pow(t, (self.a - 1.) / 2.) / 2.
 
-    @jax.jit
     def log_alpha_dot(self, t):
         return (self.a + 1.) / (2. * t)
 
@@ -120,7 +115,6 @@ class AlphaGeometric(Alpha):
         self.is_case_12 = (a == 1.0) and (b == 2.0)
         self.can_use_ei = self.is_case_11 or self.is_case_21 or self.is_case_105 or self.is_case_12
 
-    @jax.jit
     def g(self, t):
         t_over_T = t / self.T
         if self.is_case_11:
@@ -128,7 +122,6 @@ class AlphaGeometric(Alpha):
         else:
             return jnp.pow(t_over_T, self.a / 2.) * jnp.pow(1. - t_over_T, -self.b / 2.)
 
-    @jax.jit
     def g_inv(self, t, n_attempts=512, precision=1e-10):
         if self.a_equal_b:
             t_pow_2_over_alpha = jnp.pow(t, 2. / self.a)
@@ -136,7 +129,6 @@ class AlphaGeometric(Alpha):
         else:
             return self.binary_search(self.g, precision, self.T - precision, t, n_attempts)
 
-    @jax.jit
     def alpha_dot(self, t):
         if self.is_case_11:
             return (1. / jnp.sqrt(self.T - t)) + ((t / jnp.pow(self.T - t, 3. / 2.)) / 2.)
@@ -145,28 +137,25 @@ class AlphaGeometric(Alpha):
             ret += self.b * jnp.pow(t, (self.a + 1.) / 2.) * jnp.pow(self.T, self.b / 2.) / jnp.pow(self.T - t, (self.b / 2.) + 1.)
             return 0.5 * ret / jnp.pow(self.T, self.a / 2.)
 
-    @jax.jit
     def log_alpha_dot(self, t):
         return ((self.a + 1.) / (2. * t)) + (self.b / (2. * (self.T - t)))
 
-    @staticmethod
-    @jax.jit
-    def binary_search(f, low, high, target_value, n_attempts):
-        def cond_fun(val):
-            i, low, high, _ = val
-            return i < n_attempts
+def binary_search(f, low, high, target_value, n_attempts):
+    def cond_fun(val):
+        i, low, high, _ = val
+        return i < n_attempts
 
-        def body_fun(val):
-            i, low, high, _ = val
-            mid = (low + high) / 2.0
-            f_mid = f(mid)
-            new_low = jnp.where(f_mid < target_value, mid, low)
-            new_high = jnp.where(f_mid >= target_value, mid, high)
-            return i + 1, new_low, new_high, f_mid
+    def body_fun(val):
+        i, low, high, _ = val
+        mid = (low + high) / 2.0
+        f_mid = f(mid)
+        new_low = jnp.where(f_mid < target_value, mid, low)
+        new_high = jnp.where(f_mid >= target_value, mid, high)
+        return i + 1, new_low, new_high, f_mid
 
-        init_val = (0, low, high, 0.0)
-        _, final_low, final_high, final_f_mid = lax.while_loop(cond_fun, body_fun, init_val)
-        return (final_low + final_high) / 2.0
+    init_val = (0, low, high, 0.0)
+    _, final_low, final_high, final_f_mid = lax.while_loop(cond_fun, body_fun, init_val)
+    return (final_low + final_high) / 2.0
 
 
 class AlphaLogTangent:
@@ -181,15 +170,12 @@ class AlphaLogTangent:
         self.T = T
         self.a = a
 
-    @jax.jit
     def g(self, t):
         return jnp.pow(jnp.tan(0.5 * jnp.pi * t / self.T), self.a / 2.)
 
-    @jax.jit
     def g_inv(self, t):
         return 2. * self.T * jnp.atan(jnp.pow(t, 2. / self.a)) / jnp.pi
 
-    @jax.jit
     def alpha_dot(self, t):
         pi_t_over_2_T = 0.5 * jnp.pi * t / self.T
         ret = jnp.pow(jnp.tan(pi_t_over_2_T), self.a / 2.) / (2. * jnp.sqrt(t))
@@ -197,7 +183,6 @@ class AlphaLogTangent:
                                                 jnp.pow(jnp.cos(pi_t_over_2_T), (self.a / 2.) + 1.)) / (4. * self.T)
         return ret
 
-    @jax.jit
     def log_alpha_dot(self, t):
         pi_t_over_2_T = 0.5 * jnp.pi * t / self.T
         ret = 1. / (2. * t)

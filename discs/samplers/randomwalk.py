@@ -25,9 +25,6 @@ class RandomWalkSampler(abstractsampler.AbstractSampler):
 
   def step(self, model, rng, x, model_param, state, x_mask=None):
     _ = x_mask
-    print(x.shape)
-    import sys
-    sys.exit()
     rng_new_sample, rng_acceptance = jax.random.split(rng)
     ll_x = model.forward(model_param, x)
     y = self.sample_from_proposal(rng_new_sample, x, state)

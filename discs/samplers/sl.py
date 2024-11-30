@@ -123,7 +123,6 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
         # Initialize SL parameters
         self.sigma = config.sampler.sigma  # Assuming sigma is specified in the config
         
-        # TODO: need to fix the jit compilation issues
         self.score_est = MCMCScoreEstimator(
             reparametrize=False,
             use_gradient_observable=False,
@@ -132,7 +131,6 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
             n_mcmc_chains=4,
             keep_mcmc_length=int(0.5 * config.sampler.n_mcmc_steps)
         )
-        # self.score_est  = lambda y_k, t_k, sigma, alpha, model_param: mc_est.__call__(y_k, t_k, sigma, alpha, model_param)
         
         # Define alpha
         algorithm_name = config.sampler.algorithm_name
@@ -163,7 +161,7 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
             self.ts = make_time_discretization(T=config.sampler.T, K=config.sampler.K, eps_start=self.epsilon, eps_end=self.epsilon_end,
                                         split_in_middle=split_in_middle, log_start=log_start, log_end=log_end)
 
-        # Select the SDE solver
+        # Select the SDE solver #TODO: adaption on more solvers
         if config.sampler.score_type == 'nabla_log_p_t':
             self.sde_solver_step = integration_step_nabla_log_p_t
         elif config.sampler.score_type == 'mc':
@@ -225,7 +223,6 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
             model_param=model_param,
             rng_key=subkey
         )
-        print('update state')
         new_state = self.update_sampler_state(state)
         final_index = len(self.ts) - 1  # Index of the final time step
 

@@ -31,8 +31,8 @@ class DeepEBM(abstractmodel.AbstractModel):
       try:
         model = pickle.load(open(os.path.join(path, 'params.pkl'), 'rb'))
       except:
-        import pickle5
-        model = pickle5.load(open(os.path.join(path, 'params.pkl'), 'rb'))
+        import pickle
+        model = pickle.load(open(os.path.join(path, 'params.pkl'), 'rb'))
       with config.unlocked():
         config.params = flax.core.frozen_dict.freeze(model['params'])
       model_config = yaml.unsafe_load(

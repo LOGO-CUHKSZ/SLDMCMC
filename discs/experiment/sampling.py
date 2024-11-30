@@ -256,20 +256,17 @@ class Sampling_Experiment(Experiment):
 
     # burn in
     burn_in_length = int(self.config.chain_length * self.config.ess_ratio) + 1
-    print('start burn in, takes time: ', time.time() - start)
     for step in tqdm.tqdm(range(1, burn_in_length)):
       rng = jax.random.fold_in(rng, step)
       step_rng = fn_reshape(jax.random.split(rng, math.prod(bshape)))
-      import time
-      s = time.time()
+
       new_x, state, acc = stp_burnin(
           rng=step_rng,
           x=x,
           model_param=params,
           state=state,
       )
-      print('burn in time of one step: ', time.time() - s)
-      print('_'*100)
+
       if (
           self.config.save_samples or self.config.get_estimation_error
       ) and step % self.config.save_every_steps == 0:

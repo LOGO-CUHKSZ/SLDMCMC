@@ -127,11 +127,14 @@ def mala_mcmc(
     sum_indexes = tuple([i+1 for i in range(len(x0.shape)-1)])  # TODO: warning, this is a hack
     x = x0
     log_prob_x, grad_x = log_prob_and_grad(x)
-    
-    if return_intermediates:
-        xs = jnp.empty((n_steps, *x.shape))
-        if return_intermediates_gradients:
-            grad_xs = jnp.empty_like(xs)
+
+    xs = jnp.zeros((n_steps, *x.shape))
+    grad_xs = jnp.zeros_like(xs)
+
+    # if return_intermediates:
+    #     xs = jnp.zeros((n_steps, *x.shape))
+    #     if return_intermediates_gradients:
+    #         grad_xs = jnp.zeros_like(xs)
 
     # Reshape the step size if it hasn't been done yet
     if per_chain_step_size and not (isinstance(step_size, jnp.ndarray) and len(step_size.shape) > 0):
@@ -140,61 +143,61 @@ def mala_mcmc(
     expand_dims = (x.shape[0], *(1,) * (len(x.shape) - 1))
 
     def mala_step(carry, i):
-        x, log_prob_x, grad_x, step_size, rng_key = carry
+        x, log_prob_x, grad_x, step_size, xs, grad_xs, rng_key = carry
+
         rng_key, subkey = jax.random.split(rng_key)
-        
-        # Sample the proposal
+
         x_prop = sample_multivariate_normal_diag(
             subkey,
             batch_size=x.shape[0],
             mean=x + step_size * grad_x,
             variance=2.0 * step_size
         )
-        # Compute log-densities at the proposal
+
         log_prob_x_prop, grad_x_prop = log_prob_and_grad(x_prop)
-        
-        # Compute the MH ratio
-        joint_prop = log_prob_x_prop - \
-            log_prob_multivariate_normal_diag(
-                x_prop,
-                mean=x + step_size * grad_x,
-                variance=2.0 * step_size,
-                sum_indexes=sum_indexes)
+
+        joint_prop = log_prob_x_prop - log_prob_multivariate_normal_diag(
+            x_prop,
+            mean=x + step_size * grad_x,
+            variance=2.0 * step_size,
+            sum_indexes=sum_indexes
+        )
         joint_orig = log_prob_x - log_prob_multivariate_normal_diag(
             x,
             mean=x_prop + step_size * grad_x_prop,
             variance=2.0 * step_size,
-            sum_indexes=sum_indexes)
-        
-        # Acceptance step
+            sum_indexes=sum_indexes
+        )
+
         log_acc = joint_prop - joint_orig
         mask = jnp.log(jax.random.uniform(subkey, log_prob_x_prop.shape)) < log_acc
-
         expand_mask = mask.reshape(expand_dims)
+
         x = jnp.where(expand_mask, x_prop, x)
         log_prob_x = jnp.where(mask, log_prob_x_prop, log_prob_x)
         grad_x = jnp.where(expand_mask, grad_x_prop, grad_x)
-        
-        # Update the step size
-        step_size = lax.cond(
-            per_chain_step_size,
-            lambda _: heuristics_step_size_vectorized(step_size,
-                                                      jnp.minimum(jnp.ones_like(log_acc), jnp.exp(log_acc)),
-                                                      target_acceptance=target_acceptance),
-            lambda _: heuristics_step_size(step_size,
-                                           jnp.minimum(jnp.ones_like(log_acc), jnp.exp(log_acc)).mean(),
-                                           target_acceptance=target_acceptance),
-            operand=None
-        )
-        
-        return (x, log_prob_x, grad_x, step_size, rng_key), (x, grad_x)
 
-    # Initialize state
-    rng_key, subkey = jax.random.split(rng_key)
-    carry = (x, log_prob_x, grad_x, step_size, subkey)
+        if per_chain_step_size:
+            step_size = heuristics_step_size_vectorized(step_size,
+                jnp.minimum(jnp.ones_like(log_acc), jnp.exp(log_acc)),
+                target_acceptance=target_acceptance)
+        else:
+            step_size = heuristics_step_size(step_size,
+                jnp.minimum(jnp.ones_like(log_acc), jnp.exp(log_acc)).mean(),
+                target_acceptance=target_acceptance)
+
+        # if return_intermediates:
+        #     xs = xs.at[i].set(x) # TODO: resulting compile error
+        # if return_intermediates_gradients:
+        #     grad_xs = grad_xs.at[i].set(grad_x) #TODO: resulting compile error
+
+        return (x, log_prob_x, grad_x, step_size, xs, grad_xs, rng_key), None
+
+    carry = (x0, log_prob_x, grad_x, step_size, xs, grad_xs, rng_key)
+
+    carry, _ = jax.lax.scan(mala_step, carry, jnp.arange(n_steps))
     
-    # Perform MALA steps
-    (x, log_prob_x, grad_x, step_size, _), (xs, grad_xs) = lax.scan(mala_step, carry, jnp.arange(n_steps))
+    x, log_prob_x, grad_x, step_size, xs, grad_xs, rng_key = carry
     
     # Return results using lax.cond
     if return_intermediates:
@@ -368,11 +371,12 @@ class MCMCScoreEstimator:
             log_prob (jnp.ndarray): Log-likelihood of the conditional distribution
             grad (jnp.ndarray): Gradient of the log-likelihood of the target distribution
         """
-        
-        if self.reparametrize:
+        def reparam_case(_):
             return self.cond_score_reparam(w, y, t, sigma, alpha, log_prob_and_grad)
-        else:
+        def non_reparam_case(_):
             return self.cond_score_non_reparam(w, y, t, sigma, alpha, log_prob_and_grad)
+        
+        return lax.cond(self.reparametrize, reparam_case, non_reparam_case, operand=None)
 
     def sample(self, x0, step_size, target_fn, manual_n_steps=None):
         """Sample a given target distribution using ULA or MALA
@@ -396,10 +400,9 @@ class MCMCScoreEstimator:
             return_intermediates=True,
             target_acceptance=self.target_acceptance
         )
-        self.step_size = new_step_size # TODO: check the jax compilation issue
-        return xs
+        return xs, new_step_size
 
-    def __call__(self, y, t, sigma, alpha, model_param):
+    def __call__(self, y, t, sigma, alpha, model_param, step_size=None, last_mcmc_iterate=None):
         """Markov-Chain-Monte-Carlo estimator for the score of the noise distribution
 
             if self.use_gradient_observable is True, the gradient of the target distribution is used as an observable
@@ -413,16 +416,17 @@ class MCMCScoreEstimator:
         Returns:
             sigma_sq_score (torch.Tensor of shape (batch_size, *data_shape)): Score of the noising distribution (times sigma squared)
         """
+        if step_size is None:
+            step_size = self.step_size
 
         # Reshape y if needed
         orig_shape = y.shape
         y = jnp.tile(y, (self.n_mcmc_chains, *(1,) * (len(y.shape)))).reshape((self.n_mcmc_chains*orig_shape[0], *orig_shape[1:])) # shape (n_mcmc_chains*batch_size, *data_shape)
-
         log_prob_and_grad = lambda z: get_log_prob_and_grad(z, y, t, sigma, alpha, model_param)
 
         # Initial sample
-        if self.use_last_mcmc_iterate and self.last_mcmc_iterate is not None:
-            x0 = self.last_mcmc_iterate
+        if self.use_last_mcmc_iterate and last_mcmc_iterate is not None:
+            x0 = last_mcmc_iterate
         else:
             if self.reparametrize:
                 x0 = jnp.zeros_like(y / alpha.alpha(t))
@@ -430,19 +434,19 @@ class MCMCScoreEstimator:
                 x0 = y / alpha.alpha(t)
 
         # Initialize the very first step size of MALA
-        if (isinstance(self.step_size, type(self.default_step_size))) and (self.step_size == self.default_step_size):
+        if (isinstance(step_size, type(self.default_step_size))) and (step_size == self.default_step_size):
             # Run for a long time
-            # x0 = self.sample(x0, self.step_size, lambda x: self.cond_score(x, y, t, sigma, alpha, log_prob_and_grad), manual_n_steps=5 * self.n_mcmc_samples)[-1].copy()
-            x0 = self.sample(x0, self.step_size, lambda x: self.cond_score(x, y, t, sigma, alpha, log_prob_and_grad), manual_n_steps=self.n_mcmc_samples)[-1]
-
-        # Sample with MCMC starting
-        xs = self.sample(x0, self.step_size, lambda x: self.cond_score(x, y, t, sigma, alpha, log_prob_and_grad))
-        xs = xs[-self.keep_mcmc_length:]
+            res = self.sample(x0, step_size, lambda x: self.cond_score(x, y, t, sigma, alpha, log_prob_and_grad), manual_n_steps=50*self.n_mcmc_samples)
+            x0, step_size = res[0][-1], res[1]
         
+        # Sample with MCMC starting
+        xs, new_step_size = self.sample(x0, step_size, lambda x: self.cond_score(x, y, t, sigma, alpha, log_prob_and_grad))
+        xs = xs[-self.keep_mcmc_length:]
+
         # Store the last MCMC step
         if self.use_last_mcmc_iterate:
-            self.last_mcmc_iterate = xs[-1]
-        
+            last_mcmc_iterate = xs[-1]
+
         # Compute the gradient of the samples
         if self.use_gradient_observable:
             if self.reparametrize:
@@ -471,7 +475,7 @@ class MCMCScoreEstimator:
                 if self.use_gradient_observable:
                     return grad_xs_mean / alpha.alpha(t)
                 else:
-                    return (alpha.alpha(t) * xs_mean - y) / (jnp.square(sigma) * t)
+                    return (alpha.alpha(t) * xs_mean - y) / (jnp.square(sigma) * t), (new_step_size, last_mcmc_iterate)
         else:
             if self.use_gradient_observable:
                 return grad_xs_mean
