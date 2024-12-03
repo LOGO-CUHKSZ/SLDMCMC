@@ -191,6 +191,8 @@ def mala_mcmc(
         # if return_intermediates_gradients:
         #     grad_xs = grad_xs.at[i].set(grad_x) #TODO: resulting compile error
 
+        xs = lax.cond(return_intermediates, lambda _: xs.at[i].set(x), lambda _: xs, operand=None)
+        grad_xs = lax.cond(return_intermediates and return_intermediates_gradients, lambda _: grad_xs.at[i].set(grad_x), lambda _: grad_xs, operand=None)
         return (x, log_prob_x, grad_x, step_size, xs, grad_xs, rng_key), None
 
     carry = (x0, log_prob_x, grad_x, step_size, xs, grad_xs, rng_key)
@@ -436,7 +438,7 @@ class MCMCScoreEstimator:
         # Initialize the very first step size of MALA
         if (isinstance(step_size, type(self.default_step_size))) and (step_size == self.default_step_size):
             # Run for a long time
-            res = self.sample(x0, step_size, lambda x: self.cond_score(x, y, t, sigma, alpha, log_prob_and_grad), manual_n_steps=50*self.n_mcmc_samples)
+            res = self.sample(x0, step_size, lambda x: self.cond_score(x, y, t, sigma, alpha, log_prob_and_grad), manual_n_steps=self.n_mcmc_samples * 1)
             x0, step_size = res[0][-1], res[1]
         
         # Sample with MCMC starting

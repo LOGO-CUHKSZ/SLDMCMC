@@ -1,5 +1,7 @@
 __pycache__/
 *.egg-info/
+discs/results/
+playground.ipynb
 results_*/
 storage/
 sco/
