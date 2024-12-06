@@ -9,13 +9,14 @@ def get_config():
       epsilon=.1,
       epsilon_end=3.32e-03,
       T=150,
-      K=10,
+      K=1024,
       n_mcmc_steps=32,
       use_snr_discretization=True,
       use_exponential_integrator=True,
       use_logarithmic_discretization=False,
       score_type='mc',
-      score_est_method='dmala' , # specify the discrete sampling method to approximate the posterior expectation
+      target_acceptance=.75 , 
+      init_mcmc_factor=50,
   )
   # est_sampler_config = importlib.import_module('discs.samplers.config.%s' % sampler_config['score_est_method']).get_config()
   # sampler_config['est_sampler_config'] = est_sampler_config

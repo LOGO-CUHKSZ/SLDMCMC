@@ -8,109 +8,56 @@ import jax.numpy as jnp
 import ml_collections
 import pdb
 from discs.common.sl_utils import *
-from discs.common.sde_integrators import *
-import importlib
-from discs.experiment.sampling import Sampling_Experiment
-import tqdm
-from .mcmc import MCMCScoreEstimator
-import functools
+from typing import NamedTuple
 
+class MCMCScoreEstimator_Params(NamedTuple):
+    step_size: float
+    n_mcmc_samples: int
+    n_mcmc_chains: int
+    keep_mcmc_length: int
+    target_acceptance: float = 0.75
+    init_mcmc_factor: int = 50
+
+def sample_multivariate_normal_diag(rng_key, batch_size, mean, variance):
+    """Sample according to multivariate normal with diagonal covariance matrix using JAX"""
+    z = jax.random.normal(rng_key, mean.shape)  # Generate random normal samples
+    return jnp.sqrt(variance) * z + mean
+
+
+def log_prob_multivariate_normal_diag(samples, mean, variance, sum_indexes):
+    """Evaluate the log density of multivariate normal with diagonal covariance matrix using JAX
+
+    WARNING: Single sample along a batch size
     
-class ScoreEstimation(Sampling_Experiment): # TODO: discrete sampler
+    The multiplicative factor
+            - 0.5 * dim * jnp.log(2.0 * jnp.pi * variance)
+    was removed.
+    """
+    ret = -0.5 * jnp.sum(jnp.square(samples - mean), axis=sum_indexes,keepdims=True)
+    ret /= variance
+    return ret.squeeze()
 
-  def preprocess(self, model, sampler, evaluator, saver, rnd_key=0):
-    rnd = jax.random.PRNGKey(rnd_key)
-    params, x, state = self._initialize_model_and_sampler(rnd, model, sampler)
-    if params is None:
-      print('Params is NONE')
-      return False
-    params, x, state, breshape = self._prepare_data(params, x, state)
-    compiled_fns = self._compile_fns(sampler, model, evaluator)
-    return [
-        compiled_fns,
-        state,
-        params,
-        rnd,
-        x,
-        saver,
-        evaluator,
-        breshape,
-        model,
-    ]
-  
-  def _compute_chain(
-      self,
-      compiled_fns,
-      state,
-      params,
-      rng,
-      x,
-      saver,
-      evaluator,
-      bshape,
-      model,
-  ):
-    """Generates the chain of samples."""
-    assert self.config.num_models == 1
-    chain, samples = [], []
-    fn_reshape = lambda x: jnp.reshape(x, bshape + x.shape[1:])
 
-    stp_burnin, stp_mixing, get_hop, obj_fn, _ = compiled_fns
-    # get_mapped_samples, eval_metric = self._compile_additional_fns(evaluator)
-    rng = jax.random.PRNGKey(10)
-    selected_chains = jax.random.choice(
-        rng,
-        jnp.arange(self.config.batch_size),
-        shape=(self.num_saved_samples,),
-        replace=False,
+def heuristics_step_size_vectorized(stepsize, mean_acceptance, target_acceptance=0.75, factor=1.03, tol=0.01):
+    """Heuristic for adaptive step size in a vectorized fashion using JAX"""
+
+    expand_dims = (stepsize.shape[0], *(1,) * (len(stepsize.shape) - 1))
+    condition1 = (mean_acceptance - target_acceptance > tol).reshape(expand_dims)
+    condition2 = (target_acceptance - mean_acceptance > tol).reshape(expand_dims)
+    
+    # Apply condition for increase in step size
+    stepsize = jnp.minimum(
+        jnp.where(condition1, stepsize * factor, stepsize),
+        jnp.ones_like(stepsize)
+    )
+    
+    # Apply condition for decrease in step size
+    stepsize = jnp.minimum(
+        jnp.where(condition2, stepsize / factor, stepsize),
+        jnp.ones_like(stepsize)
     )
 
-    # burn in
-    burn_in_length = int(self.config.chain_length * self.config.ess_ratio) + 1
-    for step in tqdm.tqdm(range(1, burn_in_length)):
-      rng = jax.random.fold_in(rng, step)
-      step_rng = fn_reshape(jax.random.split(rng, math.prod(bshape)))
-      new_x, state, acc = stp_burnin(
-          rng=step_rng,
-          x=x,
-          model_param=params,
-          state=state,
-      )
-
-      if (
-          self.config.save_samples or self.config.get_estimation_error
-      ) and step % self.config.save_every_steps == 0:
-        chains = new_x.reshape(self.config.batch_size, -1)
-        samples.append(chains[selected_chains])
-
-      x = new_x
-
-    for step in tqdm.tqdm(range(burn_in_length, 1 + self.config.chain_length)):
-      rng = jax.random.fold_in(rng, step)
-      step_rng = fn_reshape(jax.random.split(rng, math.prod(bshape)))
-      new_x, state, acc = stp_mixing(
-          rng=step_rng,
-          x=x,
-          model_param=params,
-          state=state,
-      )
-
-      if (
-          self.config.save_samples or self.config.get_estimation_error
-      ) and step % self.config.save_every_steps == 0:
-        chains = new_x.reshape(self.config.batch_size, -1)
-        samples.append(chains[selected_chains])
-      x = new_x
-
-    chain = jnp.array(chain)
-    samples = jnp.array(samples)
-
-
-# def get_log_prob_and_grad(model, model_param, state):
-#     """Get the log probability and gradient of the model."""
-#     log_prob_and_grad = lambda x: model.get_value_and_grad(model_param, x)
-#     log_prob_grad = lambda x: model.get_grad(model_param, x)[1]
-#     return log_prob_and_grad, log_prob_grad
+    return stepsize
 
 
 class StochasticLocalization(abstractsampler.AbstractSampler):
@@ -122,16 +69,15 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
         
         # Initialize SL parameters
         self.sigma = config.sampler.sigma  # Assuming sigma is specified in the config
-        
-        self.score_est = MCMCScoreEstimator(
-            reparametrize=False,
-            use_gradient_observable=False,
+
+        self.MCMC_Params = MCMCScoreEstimator_Params(
             step_size=1e-5,
             n_mcmc_samples=config.sampler.n_mcmc_steps,
             n_mcmc_chains=4,
-            keep_mcmc_length=int(0.5 * config.sampler.n_mcmc_steps)
+            keep_mcmc_length=int(0.5 * config.sampler.n_mcmc_steps),
+            target_acceptance=config.sampler.target_acceptance,
+            init_mcmc_factor=config.sampler.init_mcmc_factor
         )
-        
         # Define alpha
         algorithm_name = config.sampler.algorithm_name
         if config.sampler.algorithm_name == 'classic':
@@ -160,40 +106,26 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
             log_end = config.sampler.use_logarithmic_discretization and self.alpha.is_finite_time
             self.ts = make_time_discretization(T=config.sampler.T, K=config.sampler.K, eps_start=self.epsilon, eps_end=self.epsilon_end,
                                         split_in_middle=split_in_middle, log_start=log_start, log_end=log_end)
-
-        # Select the SDE solver #TODO: adaption on more solvers
-        if config.sampler.score_type == 'nabla_log_p_t':
-            self.sde_solver_step = integration_step_nabla_log_p_t
-        elif config.sampler.score_type == 'mc':
-            self.sde_solver_step = functools.partial(integration_step_mc_est, mc_est=self.score_est, sigma=self.sigma, alpha=self.alpha, use_exponential_integrator=config.sampler.use_exponential_integrator)
-            # self.sde_solver_step = lambda y, next_t, t, model_param, subkey: integration_step_mc_est(
-            #                             y, self.score_est, next_t, t, self.sigma, self.alpha, model_param, self.config.sampler.use_exponential_integrator, subkey)
-        elif config.sampler.score_type == 'mc_grad':
-            self.sde_solver_step = integration_step_mc_est_grad
-        elif config.sampler.score_type == 'mc_reparam':
-            self.sde_solver_step = integration_step_mc_est_reparam
-        elif config.sampler.score_type == 'mc_grad_reparam':
-            self.sde_solver_step = integration_step_mc_est_grad_reparam
-        else:
-            raise NotImplementedError(f'Score type {config.sampler.score_type} not supported.')
         
-    def reset(self):
-        """Reset the step size adaptation and the last mcmc iterate"""
-        self.step_size = self.default_step_size
-        self.last_mcmc_iterate = None
 
     def make_init_state(self, rng):
         """Init sampler state."""
         # Initialize the state. This might involve sampling an initial distribution.
         state = super().make_init_state(rng)
         state['sde_step'] = jnp.zeros(shape=(), dtype=jnp.int32)
+        state['step_size'] = self.MCMC_Params.step_size * jnp.ones(((self.MCMC_Params.n_mcmc_chains*self.config.experiment.batch_size, *(1,) * len(self.sample_shape))))
+        state['last_mcmc_iterate'] = jnp.zeros((self.MCMC_Params.n_mcmc_chains*self.config.experiment.batch_size, *self.sample_shape))
+        state['initizalized'] = False
         return state
 
-    def update_sampler_state(self, sampler_state):
+    def update_sampler_state(self, sampler_state, step_size, last_mcmc_iterate):
         """Update sampler state."""
         # Update logic, likely using superclass methods if needed
         sampler_state = super().update_sampler_state(sampler_state)
         sampler_state['sde_step'] = sampler_state['sde_step'] + 1
+        sampler_state['step_size'] = step_size
+        sampler_state['last_mcmc_iterate'] = last_mcmc_iterate
+        sampler_state['initizalized'] = True
         return sampler_state
 
     def step(self, model, rng, x, model_param, state, x_mask=None):
@@ -204,31 +136,239 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
         y = jnp.copy(x)
         
         # Calculate score using the provided estimator
-        def nabla_log_p_t(y, t, sigma, alpha):
-            return get_nabla_log_pt_from_mc_est(
-                self.score_est, 
-                self.config.sampler.score_type, 
-                y, t, sigma, alpha, model_param
-            )
+        # def nabla_log_p_t(y, t, sigma, alpha):
+        #     return get_nabla_log_pt_from_mc_est(
+        #         self.score_est, 
+        #         self.config.sampler.score_type, 
+        #         y, t, sigma, alpha, model_param
+        #     )
         
-        # Manage randomness with JAX's PRNG keys
-        rng, subkey = random.split(rng)
-        
-        # Solve the SDE with selected step size
+        rng, subkey_init_sampling, subkey_normal_sampling, subkey_sde_int = random.split(rng, 4)
         k = state['sde_step']
-        y = self.sde_solver_step(
-            y_k=y, 
-            t_k_p_1=self.ts[k + 1], 
-            t_k=self.ts[k], 
-            model_param=model_param,
-            rng_key=subkey
+        
+        # Get MCMC estimation
+        orig_shape = y.shape
+        step_size = state['step_size']
+        y = jnp.tile(y, (self.MCMC_Params.n_mcmc_chains, *(1,) * (len(y.shape)))).reshape((self.MCMC_Params.n_mcmc_chains*orig_shape[0], *orig_shape[1:])) # shape (n_mcmc_chains*batch_size, *data_shape)
+        z0 = state['last_mcmc_iterate'] #lax.cond(state['last_mcmc_iterate'] is None, lambda _: jnp.zeros_like(y), lambda _: state['last_mcmc_iterate'], operand=None)
+
+        log_prob_and_grad = lambda z: model.get_value_and_grad_at_t(z, y, self.alpha, self.sigma, self.ts[k])
+        sum_indexes = tuple([i+1 for i in range(len(z0.shape)-1)])
+
+
+        def mala_mcmc_init(x0, step_size, rng_key):
+            """Perform multiple steps of the MALA algorithm
+
+                X_{k+1} = X_k + steps_size * score(X_k) + sqrt(2 * step_size) * Z_k
+
+            Args:
+                x0 (jax.numpy.ndarray of shape (batch_size, *data_shape)): Initial sample
+                step_size (float): Step size for Langevin
+                return_intermediates_gradients (bool): Whether to return intermediates gradients
+                    (only if return_intermediates is True)
+
+            Returns:
+                x (jax.numpy.ndarray of shape (batch_size, *data_shape)): Final sample of the Langevin chain
+            """
+            x = x0
+            log_prob_x, grad_x = log_prob_and_grad(x)
+            n_steps = self.MCMC_Params.n_mcmc_samples * self.MCMC_Params.init_mcmc_factor
+            xs = jnp.zeros((n_steps, *x.shape))
+            
+            # # Reshape the step size if it hasn't been done yet
+            # step_size = lax.cond(jnp.logical_not(jnp.logical_and(isinstance(step_size, jnp.ndarray), len(step_size.shape) > 0)),
+            #                      lambda _: step_size * jnp.ones((x.shape[0], *(1,) * (len(x.shape) - 1))),
+            #                      lambda _: step_size, operand=None)
+
+            expand_dims = (x.shape[0], *(1,) * (len(x.shape) - 1))
+
+            def mala_step(carry, i):
+                x, log_prob_x, grad_x, step_size, xs, rng_key = carry
+
+                rng_key, subkey = jax.random.split(rng_key)
+
+                x_prop = sample_multivariate_normal_diag(
+                    subkey,
+                    batch_size=x.shape[0],
+                    mean=x + step_size * grad_x,
+                    variance=2.0 * step_size
+                )
+
+                log_prob_x_prop, grad_x_prop = log_prob_and_grad(x_prop)
+
+                joint_prop = log_prob_x_prop - log_prob_multivariate_normal_diag(
+                    x_prop,
+                    mean=x + step_size * grad_x,
+                    variance=2.0 * step_size,
+                    sum_indexes=sum_indexes
+                )
+                joint_orig = log_prob_x - log_prob_multivariate_normal_diag(
+                    x,
+                    mean=x_prop + step_size * grad_x_prop,
+                    variance=2.0 * step_size,
+                    sum_indexes=sum_indexes
+                )
+
+                log_acc = joint_prop - joint_orig
+                mask = jnp.log(jax.random.uniform(subkey, log_prob_x_prop.shape)) < log_acc
+                expand_mask = mask.reshape(expand_dims)
+
+                x = jnp.where(expand_mask, x_prop, x)
+                log_prob_x = jnp.where(mask, log_prob_x_prop, log_prob_x)
+                grad_x = jnp.where(expand_mask, grad_x_prop, grad_x)
+                step_size = heuristics_step_size_vectorized(step_size,
+                    jnp.minimum(jnp.ones_like(log_acc), jnp.exp(log_acc)),
+                    target_acceptance=self.MCMC_Params.target_acceptance)
+                xs = xs.at[i].set(x)
+                return (x, log_prob_x, grad_x, step_size, xs, rng_key), None
+
+            carry = (x0, log_prob_x, grad_x, step_size, xs, rng_key)
+
+            carry, _ = jax.lax.scan(mala_step, carry, jnp.arange(n_steps))
+            
+            x, log_prob_x, grad_x, step_size, xs, rng_key = carry
+            return xs, step_size
+
+        def mala_mcmc(x0, step_size, rng_key):
+            """Perform multiple steps of the MALA algorithm
+
+                X_{k+1} = X_k + steps_size * score(X_k) + sqrt(2 * step_size) * Z_k
+
+            Args:
+                x0 (jax.numpy.ndarray of shape (batch_size, *data_shape)): Initial sample
+                step_size (float): Step size for Langevin
+                return_intermediates_gradients (bool): Whether to return intermediates gradients
+                    (only if return_intermediates is True)
+
+            Returns:
+                x (jax.numpy.ndarray of shape (batch_size, *data_shape)): Final sample of the Langevin chain
+            """
+            x = x0
+            log_prob_x, grad_x = log_prob_and_grad(x)
+            n_steps = self.MCMC_Params.n_mcmc_samples
+            xs = jnp.zeros((n_steps, *x.shape))
+            
+            # # Reshape the step size if it hasn't been done yet
+            # step_size = lax.cond(jnp.logical_not(jnp.logical_and(isinstance(step_size, jnp.ndarray), len(step_size.shape) > 0)),
+            #                      lambda _: step_size * jnp.ones((x.shape[0], *(1,) * (len(x.shape) - 1))),
+            #                      lambda _: step_size, operand=None)
+
+            expand_dims = (x.shape[0], *(1,) * (len(x.shape) - 1))
+
+            def mala_step(carry, i):
+                x, log_prob_x, grad_x, step_size, xs, rng_key = carry
+
+                rng_key, subkey = jax.random.split(rng_key)
+
+                x_prop = sample_multivariate_normal_diag(
+                    subkey,
+                    batch_size=x.shape[0],
+                    mean=x + step_size * grad_x,
+                    variance=2.0 * step_size
+                )
+
+                log_prob_x_prop, grad_x_prop = log_prob_and_grad(x_prop)
+
+                joint_prop = log_prob_x_prop - log_prob_multivariate_normal_diag(
+                    x_prop,
+                    mean=x + step_size * grad_x,
+                    variance=2.0 * step_size,
+                    sum_indexes=sum_indexes
+                )
+                joint_orig = log_prob_x - log_prob_multivariate_normal_diag(
+                    x,
+                    mean=x_prop + step_size * grad_x_prop,
+                    variance=2.0 * step_size,
+                    sum_indexes=sum_indexes
+                )
+
+                log_acc = joint_prop - joint_orig
+                mask = jnp.log(jax.random.uniform(subkey, log_prob_x_prop.shape)) < log_acc
+                expand_mask = mask.reshape(expand_dims)
+
+                x = jnp.where(expand_mask, x_prop, x)
+                log_prob_x = jnp.where(mask, log_prob_x_prop, log_prob_x)
+                grad_x = jnp.where(expand_mask, grad_x_prop, grad_x)
+                step_size = heuristics_step_size_vectorized(step_size,
+                    jnp.minimum(jnp.ones_like(log_acc), jnp.exp(log_acc)),
+                    target_acceptance=self.MCMC_Params.target_acceptance)
+                xs = xs.at[i].set(x)
+                return (x, log_prob_x, grad_x, step_size, xs, rng_key), None
+
+            carry = (x0, log_prob_x, grad_x, step_size, xs, rng_key)
+
+            carry, _ = jax.lax.scan(mala_step, carry, jnp.arange(n_steps))
+            
+            x, log_prob_x, grad_x, step_size, xs, rng_key = carry
+            return xs, step_size
+
+        
+        def sample_init(x0, step_size, rng):
+            rng, subkey = random.split(rng)
+            xs, new_step_size = mala_mcmc_init(
+            x0,
+            step_size,
+            subkey,
+            )
+            return xs, new_step_size
+
+        def sample(x0, step_size, rng):
+            rng, subkey = random.split(rng)
+            xs, new_step_size = mala_mcmc(
+            x0,
+            step_size,
+            subkey,
+            )
+            return xs, new_step_size
+        
+
+        def true_fun_init_sampling(carry):
+            z0, step_size, subkey_init_sampling= carry
+            res = sample_init(z0, step_size, subkey_init_sampling)
+            return res[0][-1], res[1]
+
+        def false_fun_init_sampling(carry):
+            z0, _, _ = carry
+            return z0, step_size
+        
+        carry = (z0, step_size, subkey_init_sampling)
+
+        z0, step_size = lax.cond(
+            jnp.logical_not(state['initizalized']),
+            true_fun_init_sampling,
+            false_fun_init_sampling,
+            carry
         )
-        new_state = self.update_sampler_state(state)
+        zs, new_step_size = sample(z0, step_size, subkey_normal_sampling)
+        zs = zs[-self.MCMC_Params.keep_mcmc_length:]
+        last_mcmc_iterate = zs[-1]
+        zs_mean = zs.mean(axis=0)
+        zs_mean = zs.reshape((-1, *orig_shape)).mean(axis=0)
+
+        # SDE Integration
+        delta = self.ts[k + 1] - self.ts[k]
+
+        def exponential_integrator_case(_):
+            y_k_p_1 = x + (self.alpha.alpha(self.ts[k + 1]) - self.alpha.alpha(self.ts[k])) * zs_mean
+            new_y = y_k_p_1 + self.sigma * jnp.sqrt(delta) * random.normal(subkey_sde_int, shape=x.shape)
+            return new_y
+
+        def euler_maruyama_case(_):
+            y_k_p_1 = x + delta * self.alpha.alpha_dot(self.ts[k]) * zs_mean
+            new_y = y_k_p_1 + self.sigma * jnp.sqrt(delta) * random.normal(subkey_sde_int, shape=x.shape)
+            return new_y
+
+        y = lax.cond(self.config.sampler.use_exponential_integrator, 
+                     lambda _: exponential_integrator_case(_),
+                     lambda _: euler_maruyama_case(_), operand=None)
+                     
+        # Update the state
+        new_state = self.update_sampler_state(state, new_step_size, last_mcmc_iterate)
         final_index = len(self.ts) - 1  # Index of the final time step
 
         # Define the function for the "if" branch (k == final_index)
         def if_final_step(_):
-            ret = y + jnp.square(self.sigma) * self.ts[-1] * nabla_log_p_t(y, self.ts[-1], self.sigma, self.alpha)
+            ret = y #+ jnp.square(self.sigma) * self.ts[-1] * nabla_log_p_t(y, self.ts[-1], self.sigma, self.alpha)
             return ret / self.alpha.alpha(self.ts[-1]), new_state, None
 
         # Define the function for the "else" branch (k != final_index)

@@ -4,7 +4,6 @@ import math
 import jax
 import jax.numpy as jnp
 
-
 def comb(x, y):
   return int(math.factorial(x) / (math.factorial(y) * math.factorial(x - y)))
 
@@ -147,7 +146,6 @@ def multinomial(
       return selected, ll_selected
     else:
       return selected
-
 
 def bernoulli_logp(rng, log_prob):
   noise = jax.random.uniform(rng, shape=log_prob.shape, minval=0.0, maxval=1.0)

@@ -68,6 +68,9 @@ def main(_):
   )
   sampler = sampler_mod.build_sampler(config)
 
+  if hasattr(config.sampler, 'K'): # special case for SL
+    config.experiment.chain_length = config.sampler.K - 1
+
   # experiment
   experiment_mod = getattr(
       importlib.import_module('discs.experiment.sampling'),

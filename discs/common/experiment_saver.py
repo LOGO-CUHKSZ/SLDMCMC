@@ -82,8 +82,8 @@ class Saver:
     results['ESS_T'] = metrcis[2]
     results['ESS_EE'] = metrcis[3]
 
-    csv_path = f'{self.save_dir}/results.csv'
-    with open(f'{self.save_dir}/results.csv', 'w') as csvfile:
+    csv_path = f'{self.save_dir}/results_{self.config.sampler.name}.csv'
+    with open(csv_path, 'w') as csvfile:
       writer = csv.DictWriter(csvfile, fieldnames=list(results.keys()))
       writer.writeheader()
       writer.writerow(results)
