@@ -7,6 +7,7 @@ from jax import random
 from jax.scipy.linalg import eigh
 import ml_collections
 import numpy as np
+from jax.nn import sigmoid
 
 class Ising(abstractmodel.AbstractModel):
   """Ising Distribution with Cyclic 2D Lattice."""
@@ -74,7 +75,14 @@ class Ising(abstractmodel.AbstractModel):
       bottom_indices = bottom_indices.reshape(-1)
       A = A.at[diagonal_indices[bottom_indices], diagonal_indices[bottom_indices] + n].set(V.reshape(-1)[bottom_indices])
       
+      # W, b for {+1, -1}
       W = -(A + A.T) / 2
+      b = -params_b.reshape(-1)
+
+      # translate to {0, 1}
+      W = W * 4
+      b = -W.sum(axis=0) * 2 + 2* b
+
       self.eig_val, self.eig_vec = eigh(W)
       
       if jnp.min(self.eig_val) > 0:
@@ -83,11 +91,9 @@ class Ising(abstractmodel.AbstractModel):
           self.D = -jnp.min(self.eig_val) + 1e-3
       
       self.A = jnp.sqrt(4 * (1 - 1e-3) / (jnp.max(self.eig_val) + self.D))
-      self.W_ = (self.eig_vec @ jnp.diag(self.eig_val + self.D) @ self.eig_vec.T) / self.A**2
+      self.W_ = (self.eig_vec @ jnp.diag(1/(self.eig_val + self.D)) @ self.eig_vec.T) / self.A**2
       
-      b = -params_b.reshape(-1)
       self.params['dense_params'] = (W, b)
-      self.eig_val, self.eig_vec = eigh(self.params['dense_params'][0])
 
   def get_init_samples(self, rnd, num_samples: int):
     x0 = jax.random.bernoulli(
@@ -147,21 +153,36 @@ class Ising(abstractmodel.AbstractModel):
   def get_a_Yt(self, y, alpha, sigma, t):
       a = self.params['params'][2].reshape(-1, np.prod(self.shape))
       flatten_y = y.reshape(-1, np.prod(self.shape))
-      return a+alpha.alpha(t)/sigma**2/t*(flatten_y-.5)
+      a_Yt = a + (alpha.alpha(t) / sigma) ** 2 / t * (flatten_y / alpha.alpha(t) - 0.5)
+      return a_Yt
   
-  def get_value_and_grad_at_t(self, z, y, alpha, sigma, t):
+  def get_value_and_grad_at_t(self, model_param, z, y, alpha, sigma, t):
     flatten_z = z.astype(jnp.float32).reshape(-1, np.prod(self.shape))   
     def fun(flatten_z):
       expand_dim = int(flatten_z.shape[0] / y.shape[0])
       concat_y = jnp.concatenate([y for _ in range(expand_dim)], axis=0)
       a_Yt = self.get_a_Yt(concat_y, alpha, sigma, t)
-      log_sum_exp_term = jnp.log(jnp.exp(flatten_z / self.A - 0.5 * self.D + a_Yt) + 1).sum(-1)
+      log_sum_exp_term = jnp.log(1 + jnp.exp(flatten_z / self.A + a_Yt - 0.5 * self.D)).sum(-1)
       quadratic_term = -0.5 * jnp.einsum('bi,ij,bj->b', flatten_z, self.W_, flatten_z)
       llh = quadratic_term + log_sum_exp_term
       return jnp.sum(llh), llh
     (_, loglikelihood), grad = jax.value_and_grad(fun, has_aux=True)(flatten_z)
     grad = grad.reshape(-1, *self.shape)
     return loglikelihood, grad
+  
+  def est_func(self, model_param, z, y, alpha, sigma, t):
+    flatten_z = z.astype(jnp.float32).reshape(-1, np.prod(self.shape))
+    # expand_dim = int(flatten_z.shape[0] / y.shape[0])
+    # concat_y = jnp.concatenate([y for _ in range(expand_dim)], axis=0)
+    a_Yt = self.get_a_Yt(y, alpha, sigma, t)
+    est_val = sigmoid(flatten_z / self.A  + a_Yt - 0.5 * self.D)
+    return est_val.reshape(z.shape)
+  
+  def est_R_pi(self, EX):
+    return jnp.sqrt(jnp.sum(EX - jnp.square(EX)))
+  
+  def map_soln(self, x):
+    return jnp.where(x > 0.5, 1, 0)
 
 
 def build_model(config):

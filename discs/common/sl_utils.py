@@ -127,7 +127,7 @@ class AlphaGeometric(Alpha):
             t_pow_2_over_alpha = jnp.pow(t, 2. / self.a)
             return self.T * t_pow_2_over_alpha / (1. + t_pow_2_over_alpha)
         else:
-            return self.binary_search(self.g, precision, self.T - precision, t, n_attempts)
+            return binary_search(self.g, precision, self.T - precision, t, n_attempts)
 
     def alpha_dot(self, t):
         if self.is_case_11:

@@ -57,7 +57,6 @@ def main(_):
   config = get_main_config()
   update_save_dir(config)
   utils.setup_logging(config)
-
   # model
   model_mod = importlib.import_module('discs.models.%s' % config.model.name)
   model = model_mod.build_model(config)
@@ -69,7 +68,11 @@ def main(_):
   sampler = sampler_mod.build_sampler(config)
 
   if hasattr(config.sampler, 'K'): # special case for SL
-    config.experiment.chain_length = config.sampler.K - 1
+    config.experiment.chain_length = config.sampler.K
+    config.experiment.batch_size = config.sampler.batch_size
+  #   config.experiment.save_every_steps = config.sampler.K//10
+    # config.experiment.log_every_steps = 10#max(config.sampler.K//100, 1)
+    # config.experiment.batch_size = config.sampler.n_samples
 
   # experiment
   experiment_mod = getattr(

@@ -5,8 +5,8 @@ def get_config():
   model_config = config_dict.ConfigDict(
       dict(
           name='maxcut',
-          graph_type='ba',
-          cfg_str='r-ba-4-n-16-20',
+          graph_type='er',
+          cfg_str='r-er-0.15-n-1024-1100',
           data_root='/mnt/data1/wcg/DISCS-DATA/sco/',
       )
   )
