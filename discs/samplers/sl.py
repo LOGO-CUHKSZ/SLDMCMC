@@ -106,7 +106,6 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
             log_end = config.sampler.use_logarithmic_discretization and self.alpha.is_finite_time
             self.ts = make_time_discretization(T=self.T, K=config.sampler.K, eps_start=self.epsilon, eps_end=self.epsilon_end,
                                         split_in_middle=split_in_middle, log_start=log_start, log_end=log_end)
-
     def make_init_state(self, rng):
         """Init sampler state."""
         # Initialize the state. This might involve sampling an initial distribution.
@@ -115,7 +114,7 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
         state['step_size'] = self.MCMC_Params.step_size * jnp.ones(((self.MCMC_Params.n_mcmc_chains*self.config.experiment.batch_size, *(1,) * len(self.sample_shape))))
         state['last_mcmc_iterate'] = jnp.zeros((self.MCMC_Params.n_mcmc_chains*self.config.experiment.batch_size, *self.sample_shape))
         state['initizalized'] = False
-        state['sigma'] = .999 * jnp.ones(shape=(), dtype=jnp.float32)
+        state['sigma'] = 1e6 * jnp.ones(shape=(), dtype=jnp.float32)
         state['n_steps_ratio'] = 1
         return state
 

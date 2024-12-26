@@ -26,8 +26,8 @@ class Maxcut(comb_ebm.BinaryNodeCombEBM):
   def __init__(self, config: ml_collections.ConfigDict):
     super().__init__(config)
     self.config = config.model
-    self.precond_num = self.config.precond_num
     self.max_num_nodes = self.config.max_num_nodes
+    self.scale_factor = 1
 
   def make_init_params(self, rng):
     try:
@@ -38,9 +38,10 @@ class Maxcut(comb_ebm.BinaryNodeCombEBM):
         jnp.array([data[1]['edge_from'], data[1]['edge_to'], data[1]['edge_weight']])
         for data in data_list
     ])
-    max_num_nodes = 1100#jnp.max(jnp.array([max(jnp.max(param[0]), jnp.max(param[1])) + 1 for param in params_list])).astype(jnp.int32)
+    max_num_nodes = 300# np.max(jnp.array([max(jnp.max(param[0]), jnp.max(param[1])) + 1 for param in params_list])).astype(jnp.int32)
     eigvals, eigvecs, W = jax.vmap(lambda x: make_init_dense_params(x, max_num_nodes))(params_list)
-    D = -jnp.min(eigvals, axis=1, keepdims=True) + 1e-2
+    eigvals = eigvals/self.scale_factor
+    D = -jnp.min(eigvals, axis=1, keepdims=True) + 1e-1
     W_inv = jnp.einsum('bij,bj,bkj->bik', eigvecs, 1/((eigvals+D)), eigvecs)
     lambda_max = (jnp.max(eigvals, axis=1, keepdims=True) + D).reshape(-1)
     # jax.debug.breakpoint()
@@ -87,7 +88,7 @@ class Maxcut(comb_ebm.BinaryNodeCombEBM):
     gather2dst = x[:, edge_to]
     is_cut = (1 - gather2src * gather2dst) / 2.0
     cut_weight = jnp.sum(is_cut * edge_weights, axis=1)
-    return cut_weight
+    return cut_weight#/self.scale_factor
   
   def get_b_Yt(self, y, alpha, sigma, t):
     b_Yt = alpha.alpha(t) / sigma ** 2 / t * y

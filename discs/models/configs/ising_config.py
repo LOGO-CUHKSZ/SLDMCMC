@@ -4,7 +4,7 @@ from ml_collections import config_dict
 
 def get_config():
   model_config = dict(
-      shape=(50, 50),
+      shape=(100, 100),
       num_categories=2,
       lambdaa=0.5,
       external_field_type=1,

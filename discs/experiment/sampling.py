@@ -655,7 +655,9 @@ class CO_Experiment(Experiment):
               x_mask=params['mask'],
           )
           running_time += time.time() - start
-          if step % self.config.log_every_steps == 0:
+          # jax.debug.breakpoint()
+          # if step % self.config.log_every_steps == 0:
+          if 1:
             eval_val = obj_fn(samples=soln, params=params)
             eval_val = eval_val.reshape(self.config.num_models, -1)
             ratio = jnp.max(eval_val, axis=-1).reshape(-1) / self.ref_obj
@@ -664,17 +666,12 @@ class CO_Experiment(Experiment):
             sample_mask = sample_mask.reshape(best_ratio.shape)
 
             br = np.array(best_ratio[sample_mask])
-            print('Best res:{}, Current res: {} at step {}, tot diff: {}'.format(best_res, br.mean(), step, jnp.abs(jnp.sum((soln-.5)*2-est_vals_mean))))
-
             br = jax.device_put(br, jax.devices('cpu')[0])
             if br.mean() > best_res:
               best_res = br.mean()
-            chain.append(br)
-          # if step % 100 == 0:
-          #   jax.debug.breakpoint()
+            print('Best res:{}, Current res: {} at step {}, tot diff: {}'.format(br, ratio, step, jnp.abs(jnp.sum(soln-est_vals_mean))))
 
-            # ratios.append(jax.device_put(ratio[sample_mask], jax.devices('cpu')[0]))
-            # jax.debug.breakpoint()
+            chain.append(br)
 
             if self.config.save_samples or self.config_model.name == 'normcut':
               step_chosen = jnp.argmax(eval_val, axis=-1, keepdims=True)
@@ -697,13 +694,7 @@ class CO_Experiment(Experiment):
           #   acc_ratios.append(acc)
           #   # hop avg over batch size and num models
           #   hops.append(get_hop(x, soln))
-          if jnp.abs(jnp.sum((soln-.5)*2-est_vals_mean))<1e-8:
-            print('Converged at step {}'.format(step))
-            break
           x = new_x
-
-          
-
     else:
       burn_in_length = int(self.config.chain_length * self.config.ess_ratio) + 1
       for step in tqdm.tqdm(range(1, burn_in_length)):
@@ -718,7 +709,8 @@ class CO_Experiment(Experiment):
             state=state,
             x_mask=params['mask'],
         )
-        if step % self.config.log_every_steps == 0:
+        # if step % self.config.log_every_steps == 0:
+        if 1:
           eval_val = obj_fn(samples=new_x, params=params)
           eval_val = eval_val.reshape(self.config.num_models, -1)
           ratio = jnp.max(eval_val, axis=-1).reshape(-1) / self.ref_obj
@@ -728,9 +720,8 @@ class CO_Experiment(Experiment):
 
           br = np.array(best_ratio[sample_mask])
           br = jax.device_put(br, jax.devices('cpu')[0])
-          if br.mean() > best_res:
-            best_res = br.mean()
-            print('Best res:{} at step {}'.format(best_res, step))
+          print('Best res:{}, Current res: {} at step {}'.format(best_res, br.mean(), step))
+
           chain.append(br)
 
           if self.config.save_samples or self.config_model.name == 'normcut':
@@ -770,7 +761,8 @@ class CO_Experiment(Experiment):
             x_mask=params['mask'],
         )
         running_time += time.time() - start
-        if step % self.config.log_every_steps == 0:
+        # if step % self.config.log_every_steps == 0:
+        if 1:
           eval_val = obj_fn(samples=new_x, params=params)
           eval_val = eval_val.reshape(self.config.num_models, -1)
           ratio = jnp.max(eval_val, axis=-1).reshape(-1) / self.ref_obj
@@ -780,9 +772,7 @@ class CO_Experiment(Experiment):
 
           br = np.array(best_ratio[sample_mask])
           br = jax.device_put(br, jax.devices('cpu')[0])
-          if br.mean() > best_res:
-            best_res = br.mean()
-            print('Best res:{} at step {}'.format(best_res, step))
+          print('Best res:{}, Current res: {} at step {}'.format(best_res, br.mean(), step))
           chain.append(br)
 
           if self.config.save_samples or self.config_model.name == 'normcut':

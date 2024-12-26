@@ -5,8 +5,8 @@ def get_config():
   model_config = config_dict.ConfigDict(
       dict(
           name='mis',
-          graph_type='ertest',
-          cfg_str='r-800',
+          graph_type='er_density',
+          cfg_str='r-0.25',
           data_root='/mnt/data1/wcg/DISCS-DATA/sco/',
           penalty=1.001,
       )
