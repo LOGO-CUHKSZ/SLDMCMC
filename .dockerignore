@@ -1,0 +1,17 @@
+sco/
+/sco
+**/sco
+
+.git
+.gitignore
+.env
+*.pyc
+__pycache__
+.DS_Store
+*.swp
+*.swo
+
+*.log
+
+tmp/
+temp/
