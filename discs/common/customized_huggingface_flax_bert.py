@@ -78,10 +78,15 @@ class FlaxBertForPreTrainingOutput(ModelOutput):
             heads.
     """
 
-    prediction_logits: jax_xla.DeviceArray = None
-    seq_relationship_logits: jax_xla.DeviceArray = None
-    hidden_states: Optional[Tuple[jax_xla.DeviceArray]] = None
-    attentions: Optional[Tuple[jax_xla.DeviceArray]] = None
+    # prediction_logits: jax_xla.DeviceArray = None
+    # seq_relationship_logits: jax_xla.DeviceArray = None
+    # hidden_states: Optional[Tuple[jax_xla.DeviceArray]] = None
+    # attentions: Optional[Tuple[jax_xla.DeviceArray]] = None
+    
+    prediction_logits:  None
+    seq_relationship_logits: None
+    hidden_states: None
+    attentions: None
 
 
 BERT_START_DOCSTRING = r"""

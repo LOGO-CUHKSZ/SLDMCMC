@@ -148,6 +148,23 @@ class RBM(deep_ebm.DeepEBM):
 
     return loglikelihood, grad
 
+  def get_value_and_grad_sl(self, params, x, y, alpha, sigma, t):
+    x = x.astype(jnp.float32)  # int tensor is not differentiable
+    
+    def fun(z):
+      categ_z = (z*jnp.arange(self.num_categories, dtype=jnp.float32).reshape(1,1,-1)).sum(-1)
+      sl_term = -(alpha.alpha(t)/sigma) ** 2/ 2/ t * jnp.sum(categ_z*categ_z - 2*y*categ_z/alpha.alpha(t), axis=-1)
+
+      loglikelihood = self.forward(params, z)
+      loglikelihood = loglikelihood + sl_term
+      return jnp.sum(loglikelihood), loglikelihood
+    
+    (_, loglikelihood), grad = jax.value_and_grad(fun, has_aux=True)(x)
+    return loglikelihood, grad
+  
+  def map_soln(self, x):
+    return jnp.round(jnp.clip(x, 0, self.num_categories))  
+
   def step_h(self, params, rng, v):
     return self.net.apply(
         {'params': params}, rng=rng, v=v, method=self.net.step_h

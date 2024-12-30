@@ -316,7 +316,7 @@ class Sampling_Experiment(Experiment):
           chains = new_x.reshape(self.config.batch_size, -1)
           samples.append(chains[selected_chains])
 
-        if self.config.get_additional_metrics:
+        if self.config.get_additional_metrics and self.config_sampler.name.lower() != 'sl':
           # avg over all models
           acc = jnp.mean(acc)
           acc_ratios.append(acc)
@@ -507,7 +507,7 @@ class Text_Infilling_Experiment(Sampling_Experiment):
           model_param=params,
           state=state,
       )
-      if self.config.get_additional_metrics:
+      if self.config.get_additional_metrics and self.config_sampler.name.lower() != 'sl':
         # avg over all models
         acc = jnp.mean(acc)
         acc_ratios.append(acc)
@@ -526,7 +526,7 @@ class Text_Infilling_Experiment(Sampling_Experiment):
           state=state,
       )
       running_time += time.time() - start
-      if self.config.get_additional_metrics:
+      if self.config.get_additional_metrics and self.config_sampler.name.lower() != 'sl':
         # avg over all models
         acc = jnp.mean(acc)
         acc_ratios.append(acc)
@@ -621,182 +621,115 @@ class CO_Experiment(Experiment):
     best_res = 0
     stp_burnin, stp_mixing, get_hop, obj_fn, _ = compiled_fns
     fn_reshape = lambda x: jnp.reshape(x, bshape + x.shape[1:])
-    
-    if self.config_sampler.name.lower() == 'sl':
-      init_state= copy.copy(state)
-      init_params = copy.copy(params)
-      init_x = copy.copy(x)
-      for restart in tqdm.tqdm(range(self.config_sampler.num_restarts)):
-        params = copy.copy(init_params)
-        state = copy.copy(init_state)
-        x = copy.copy(init_x)
-        params['temperature'] = init_temperature
-        for step in tqdm.tqdm(range(1, 1 + self.config.chain_length)):
-          # if step % self.config_sampler.sa_freq == 0:
-          #   cur_temp = t_schedule(step//self.config_sampler.sa_freq)
-          #   params['temperature'] = init_temperature * cur_temp
-          #   state['sde_step'] = jnp.ones_like(state['sde_step']) * 131
-          
-          cur_temp = t_schedule(step)
-          params['temperature'] = init_temperature * cur_temp
 
-          rng = jax.random.fold_in(rng, step+restart*self.config.chain_length)
-          step_rng = fn_reshape(jax.random.split(rng, math.prod(bshape)))
-          # if step % self.config_sampler.K == 0:
-          #   state['initizalized'] = jnp.zeros_like(state['initizalized'], dtype=bool)
-          #   state['y_init'] = x
-          #   state['sde_step'] = jnp.zeros_like(state['sde_step'])
-          start = time.time()
-          new_x, soln, state, est_vals_mean = stp_mixing(
-              rng=step_rng,
-              x=x,
-              model_param=params,
-              state=state,
-              x_mask=params['mask'],
+    burn_in_length = int(self.config.chain_length * self.config.ess_ratio) + 1
+    for step in tqdm.tqdm(range(1, burn_in_length)):
+      cur_temp = t_schedule(step)
+      params['temperature'] = init_temperature * cur_temp
+      rng = jax.random.fold_in(rng, step)
+      step_rng = fn_reshape(jax.random.split(rng, math.prod(bshape)))
+      new_x, state, acc = stp_burnin(
+          rng=step_rng,
+          x=x,
+          model_param=params,
+          state=state,
+          x_mask=params['mask'],
+      )
+      if step % self.config.log_every_steps == 0:
+      # if 1:
+        if self.config_sampler.name.lower() == 'sl':
+          eval_val = obj_fn(samples=acc, params=params)
+        else:
+          eval_val = obj_fn(samples=new_x, params=params)
+        eval_val = eval_val.reshape(self.config.num_models, -1)
+        ratio = jnp.max(eval_val, axis=-1).reshape(-1) / self.ref_obj
+        is_better = ratio > best_ratio
+        best_ratio = jnp.maximum(ratio, best_ratio)
+        sample_mask = sample_mask.reshape(best_ratio.shape)
+
+        br = np.array(best_ratio[sample_mask])
+        br = jax.device_put(br, jax.devices('cpu')[0])
+        print('Best res:{}, Current res: {} at step {}'.format(best_res, ratio.mean(), step))
+
+        chain.append(br)
+
+        if self.config.save_samples or self.config_model.name == 'normcut':
+          step_chosen = jnp.argmax(eval_val, axis=-1, keepdims=True)
+          rnew_x = jnp.reshape(
+              new_x,
+              (self.config.num_models, self.config.batch_size)
+              + self.config_model.shape,
           )
-          running_time += time.time() - start
-          # jax.debug.breakpoint()
-          # if step % self.config.log_every_steps == 0:
-          if 1:
-            eval_val = obj_fn(samples=soln, params=params)
-            eval_val = eval_val.reshape(self.config.num_models, -1)
-            ratio = jnp.max(eval_val, axis=-1).reshape(-1) / self.ref_obj
-            is_better = ratio > best_ratio
-            best_ratio = jnp.maximum(ratio, best_ratio)
-            sample_mask = sample_mask.reshape(best_ratio.shape)
+          chosen_samples = jnp.take_along_axis(
+              rnew_x, jnp.expand_dims(step_chosen, -1), axis=-2
+          )
+          chosen_samples = jnp.squeeze(chosen_samples, -2)
+          best_samples = jnp.where(
+              jnp.expand_dims(is_better, -1), chosen_samples, best_samples
+          )
 
-            br = np.array(best_ratio[sample_mask])
-            br = jax.device_put(br, jax.devices('cpu')[0])
-            if br.mean() > best_res:
-              best_res = br.mean()
-            print('Best res:{}, Current res: {} at step {}, tot diff: {}'.format(br, ratio, step, jnp.abs(jnp.sum(soln-est_vals_mean))))
-
-            chain.append(br)
-
-            if self.config.save_samples or self.config_model.name == 'normcut':
-              step_chosen = jnp.argmax(eval_val, axis=-1, keepdims=True)
-              rnew_x = jnp.reshape(
-                  soln,
-                  (self.config.num_models, self.config.batch_size)
-                  + self.config_model.shape,
-              )
-              chosen_samples = jnp.take_along_axis(
-                  rnew_x, jnp.expand_dims(step_chosen, -1), axis=-2
-              )
-              chosen_samples = jnp.squeeze(chosen_samples, -2)
-              best_samples = jnp.where(
-                  jnp.expand_dims(is_better, -1), chosen_samples, best_samples
-              )
-
-          # if self.config.get_additional_metrics:
-          #   # avg over all models
-          #   acc = jnp.mean(acc)
-          #   acc_ratios.append(acc)
-          #   # hop avg over batch size and num models
-          #   hops.append(get_hop(x, soln))
-          x = new_x
-    else:
-      burn_in_length = int(self.config.chain_length * self.config.ess_ratio) + 1
-      for step in tqdm.tqdm(range(1, burn_in_length)):
-        cur_temp = t_schedule(step)
-        params['temperature'] = init_temperature * cur_temp
-        rng = jax.random.fold_in(rng, step)
-        step_rng = fn_reshape(jax.random.split(rng, math.prod(bshape)))
-        new_x, state, acc = stp_burnin(
-            rng=step_rng,
-            x=x,
-            model_param=params,
-            state=state,
-            x_mask=params['mask'],
-        )
-        # if step % self.config.log_every_steps == 0:
-        if 1:
+      if self.config.get_additional_metrics and self.config_sampler.name.lower() != 'sl':
+        # avg over all models
+        acc = jnp.mean(acc)
+        acc_ratios.append(acc)
+        # hop avg over batch size and num models
+        hops.append(get_hop(x, new_x))
+      x = new_x
+    
+    for step in tqdm.tqdm(range(burn_in_length, 1 + self.config.chain_length)):
+      cur_temp = t_schedule(step)
+      params['temperature'] = init_temperature * cur_temp
+      rng = jax.random.fold_in(rng, step)
+      step_rng = fn_reshape(jax.random.split(rng, math.prod(bshape)))
+      start = time.time()
+      new_x, state, acc = stp_mixing(
+          rng=step_rng,
+          x=x,
+          model_param=params,
+          state=state,
+          x_mask=params['mask'],
+      )
+      running_time += time.time() - start
+      # if step % self.config.log_every_steps == 0:
+      if 1:
+        if self.config_sampler.name.lower() == 'sl':
+          eval_val = obj_fn(samples=acc, params=params)
+        else:
           eval_val = obj_fn(samples=new_x, params=params)
-          eval_val = eval_val.reshape(self.config.num_models, -1)
-          ratio = jnp.max(eval_val, axis=-1).reshape(-1) / self.ref_obj
-          is_better = ratio > best_ratio
-          best_ratio = jnp.maximum(ratio, best_ratio)
-          sample_mask = sample_mask.reshape(best_ratio.shape)
+        eval_val = eval_val.reshape(self.config.num_models, -1)
+        ratio = jnp.max(eval_val, axis=-1).reshape(-1) / self.ref_obj
+        is_better = ratio > best_ratio
+        best_ratio = jnp.maximum(ratio, best_ratio)
+        sample_mask = sample_mask.reshape(best_ratio.shape)
 
-          br = np.array(best_ratio[sample_mask])
-          br = jax.device_put(br, jax.devices('cpu')[0])
-          print('Best res:{}, Current res: {} at step {}'.format(best_res, br.mean(), step))
+        br = np.array(best_ratio[sample_mask])
+        br = jax.device_put(br, jax.devices('cpu')[0])
+        print('Best res:{}, Current res: {} at step {}'.format(best_res, br.mean(), step))
+        chain.append(br)
 
-          chain.append(br)
+        if self.config.save_samples or self.config_model.name == 'normcut':
+          step_chosen = jnp.argmax(eval_val, axis=-1, keepdims=True)
+          rnew_x = jnp.reshape(
+              new_x,
+              (self.config.num_models, self.config.batch_size)
+              + self.config_model.shape,
+          )
+          chosen_samples = jnp.take_along_axis(
+              rnew_x, jnp.expand_dims(step_chosen, -1), axis=-2
+          )
+          chosen_samples = jnp.squeeze(chosen_samples, -2)
+          best_samples = jnp.where(
+              jnp.expand_dims(is_better, -1), chosen_samples, best_samples
+          )
 
-          if self.config.save_samples or self.config_model.name == 'normcut':
-            step_chosen = jnp.argmax(eval_val, axis=-1, keepdims=True)
-            rnew_x = jnp.reshape(
-                new_x,
-                (self.config.num_models, self.config.batch_size)
-                + self.config_model.shape,
-            )
-            chosen_samples = jnp.take_along_axis(
-                rnew_x, jnp.expand_dims(step_chosen, -1), axis=-2
-            )
-            chosen_samples = jnp.squeeze(chosen_samples, -2)
-            best_samples = jnp.where(
-                jnp.expand_dims(is_better, -1), chosen_samples, best_samples
-            )
+      if self.config.get_additional_metrics and self.config_sampler.name.lower() != 'sl':
+        # avg over all models
+        acc = jnp.mean(acc)
+        acc_ratios.append(acc)
+        # hop avg over batch size and num models
+        hops.append(get_hop(x, new_x))
+      x = new_x
 
-        if self.config.get_additional_metrics:
-          # avg over all models
-          acc = jnp.mean(acc)
-          acc_ratios.append(acc)
-          # hop avg over batch size and num models
-          hops.append(get_hop(x, new_x))
-        x = new_x
-      
-      for step in tqdm.tqdm(range(burn_in_length, 1 + self.config.chain_length)):
-        cur_temp = t_schedule(step)
-        params['temperature'] = init_temperature * cur_temp
-        rng = jax.random.fold_in(rng, step)
-        step_rng = fn_reshape(jax.random.split(rng, math.prod(bshape)))
-        start = time.time()
-        new_x, state, acc = stp_mixing(
-            rng=step_rng,
-            x=x,
-            model_param=params,
-            state=state,
-            x_mask=params['mask'],
-        )
-        running_time += time.time() - start
-        # if step % self.config.log_every_steps == 0:
-        if 1:
-          eval_val = obj_fn(samples=new_x, params=params)
-          eval_val = eval_val.reshape(self.config.num_models, -1)
-          ratio = jnp.max(eval_val, axis=-1).reshape(-1) / self.ref_obj
-          is_better = ratio > best_ratio
-          best_ratio = jnp.maximum(ratio, best_ratio)
-          sample_mask = sample_mask.reshape(best_ratio.shape)
-
-          br = np.array(best_ratio[sample_mask])
-          br = jax.device_put(br, jax.devices('cpu')[0])
-          print('Best res:{}, Current res: {} at step {}'.format(best_res, br.mean(), step))
-          chain.append(br)
-
-          if self.config.save_samples or self.config_model.name == 'normcut':
-            step_chosen = jnp.argmax(eval_val, axis=-1, keepdims=True)
-            rnew_x = jnp.reshape(
-                new_x,
-                (self.config.num_models, self.config.batch_size)
-                + self.config_model.shape,
-            )
-            chosen_samples = jnp.take_along_axis(
-                rnew_x, jnp.expand_dims(step_chosen, -1), axis=-2
-            )
-            chosen_samples = jnp.squeeze(chosen_samples, -2)
-            best_samples = jnp.where(
-                jnp.expand_dims(is_better, -1), chosen_samples, best_samples
-            )
-
-        if self.config.get_additional_metrics:
-          # avg over all models
-          acc = jnp.mean(acc)
-          acc_ratios.append(acc)
-          # hop avg over batch size and num models
-          hops.append(get_hop(x, new_x))
-        x = new_x
 
     if not (self.config.save_samples or self.config_model.name == 'normcut'):
       best_samples = []

@@ -27,6 +27,9 @@ class TextInfilling(abstractmodel.AbstractModel):
     self.get_value_and_grad_vmap = jax.vmap(
         self.single_get_value_and_grad, [None, (0)]
     )
+    self.get_value_and_grad_sl_vmap = jax.vmap(
+        self.single_get_value_and_grad_sl, [None, (0)]
+    )
 
   def load_dataset(self, data_root):
     if not os.path.exists(os.path.join(data_root, 'infilling_task.json')):
@@ -115,6 +118,13 @@ class TextInfilling(abstractmodel.AbstractModel):
     res = self.get_value_and_grad_vmap(params, x)
     ll = res[0].reshape(bs)
     return (ll, res[1])
+  
+  def get_value_and_grad_sl(self, params, x):
+    bs = x.shape[0]
+    print(x.shape)
+    res = self.get_value_and_grad_sl_vmap(params, x)
+    ll = res[0].reshape(bs)
+    return (ll, res[1])
 
   def single_forward(self, params, x):
     if x.shape[-1] != self.num_categories:
@@ -152,6 +162,24 @@ class TextInfilling(abstractmodel.AbstractModel):
     (_, loglikelihood), grad = jax.value_and_grad(fun, has_aux=True)(x)
 
     return loglikelihood, grad
+  
+
+  def single_get_value_and_grad_sl(self, params, x, y, alpha, sigma, t):
+    x = x.astype(jnp.float32)  # int tensor is not differentiable
+    
+    def fun(z):
+      categ_z = (z*jnp.arange(self.num_categories, dtype=jnp.float32).reshape(1,1,-1)).sum(-1)
+      sl_term = -(alpha.alpha(t)/sigma) ** 2/ 2/ t * jnp.sum(categ_z*categ_z - 2*y*categ_z/alpha.alpha(t), axis=-1)
+
+      loglikelihood = self.forward(params, z)
+      loglikelihood = loglikelihood + sl_term
+      return jnp.sum(loglikelihood), loglikelihood
+    
+    (_, loglikelihood), grad = jax.value_and_grad(fun, has_aux=True)(x)
+    return loglikelihood, grad
+  
+  def map_soln(self, x):
+    return jnp.round(jnp.clip(x, 0, self.num_categories))  
 
 
 def build_model(config):

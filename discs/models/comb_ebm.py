@@ -39,7 +39,12 @@ class CombEBM(abstractmodel.AbstractModel):
     return loglikelihood, grad
 
   def evaluate(self, params, x):
-    return self.forward(params, x) * params['temperature']
+    return self.forward(params, self.map_soln(x)) * params['temperature']
+  
+  def map_soln(self, x):
+    return x
+  
+
 
 
 class BinaryNodeCombEBM(CombEBM):

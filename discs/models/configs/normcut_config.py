@@ -6,7 +6,7 @@ def get_config():
       dict(
           name='normcut',
           graph_type='nets',
-          cfg_str='r-INCEPTION',
+          cfg_str='r-MNIST',
           data_root='/mnt/data1/wcg/DISCS-DATA/sco/',
           stype='quad',
       )

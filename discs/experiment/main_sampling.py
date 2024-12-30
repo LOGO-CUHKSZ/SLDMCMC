@@ -69,7 +69,7 @@ def main(_):
 
   if hasattr(config.sampler, 'K'): # special case for SL
     config.experiment.chain_length = config.sampler.K
-    config.experiment.batch_size = config.sampler.batch_size
+    # config.experiment.batch_size = config.sampler.batch_size
   #   config.experiment.save_every_steps = config.sampler.K//10
     # config.experiment.log_every_steps = 10#max(config.sampler.K//100, 1)
     # config.experiment.batch_size = config.sampler.n_samples

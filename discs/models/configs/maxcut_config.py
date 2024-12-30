@@ -6,7 +6,7 @@ def get_config():
       dict(
           name='maxcut',
           graph_type='er',
-          cfg_str='r-er-0.15-n-256-300',
+          cfg_str='r-er-0.15-n-1024-1100',
           data_root='/mnt/data1/wcg/DISCS-DATA/sco/',
       )
   )
