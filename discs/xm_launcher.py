@@ -7,9 +7,7 @@ from absl import flags
 from ml_collections import config_flags
 import numpy as np
 from xmanager import xm
-from xmanager import xm_abc
 from xmanager import xm_local
-from xmanager.contrib import framework_defaults
 
 FLAGS = flags.FLAGS
 
@@ -23,22 +21,20 @@ config_flags.DEFINE_config_file(
 )
 flags.DEFINE_string(
     'save_folder_pattern',
-    '../results/discs/{exp_name}_{exp_id}',
+    '../results/{exp_name}_{exp_id}',
     'save folder pattern',
 )
 
-# 设置为本地运行
 _LAUNCH_LOCALLY = flags.DEFINE_bool(
     'launch_locally',
-    True,  # 修改为默认本地运行
+    True, 
     (
         'Launch the experiment locally with docker without starting an XManager'
         ' experiment.'
     ),
 )
 
-# 修改为单个3090
-_NUM_GPUS = flags.DEFINE_integer('num_gpus', 1, 'Number of GPUs')
+_NUM_GPUS = flags.DEFINE_integer('num_gpus', 2, 'Number of GPUs')
 _USE_BATCH = flags.DEFINE_bool(
     'use_batch', False, 'Enables batch service tier.'
 )
@@ -57,7 +53,6 @@ def main(argv) -> None:
     num_gpus = _NUM_GPUS.value
     executable_args = {}
     
-    # 修改路径为本地路径
     executable_args['model_config'] = (
         f'models/configs/{job_config.model}_config.py'
     )
@@ -71,12 +66,12 @@ def main(argv) -> None:
             f'experiment/configs/{job_config.model}/{job_config.graph_type}.py'
         )
         executable_args['model_config.graph_type'] = f'{job_config.graph_type}'
-        executable_args['model_config.data_root'] = '../sco'  # 修改为本地路径
+        executable_args['model_config.data_root'] = '../DISCS-DATA/sco' 
     elif job_config.get('model') == 'text_infilling':
         executable_args['config'] = 'experiment/configs/lm_experiment.py'
     else:
         executable_args['config'] = 'common/configs.py'
-        num_gpus = 1  # 修改为使用单GPU
+        # num_gpus = 1  
 
     executable_args.update(
         {
@@ -86,23 +81,12 @@ def main(argv) -> None:
         }
     )
     
-    # 使用本地实验创建
     create_experiment = xm_local.create_experiment
     
     exp_name = config_flags.get_config_filename(FLAGS['config']).split('/')
-    exp_name = 'discs-' + exp_name[-2] + '-' + exp_name[-1][0:-3]
+    exp_name = 'sldmcmc-' + exp_name[-2] + '-' + exp_name[-1][0:-3]
     
     with create_experiment(experiment_title=exp_name) as experiment:
-        # 配置本地GPU资源
-        job_requirements = xm.JobRequirements(
-            ram=24 * xm.GiB,  # 适配本地内存
-            cpu=8,            # 适配本地CPU核心数
-            gpu=1             # 使用单个3090
-        )
-
-        # 使用本地执行器
-        executor = xm_local.Local(experimental_stream_output=True)
-
         save_dir = FLAGS.save_folder_pattern.format(
             user=getpass.getuser(),
             exp_name=exp_name,
@@ -110,20 +94,55 @@ def main(argv) -> None:
         )
         executable_args['config.experiment.save_root'] = save_dir
         module = 'discs.experiment.main_sampling'
-        
-        # 配置执行环境
-        (executable,) = experiment.package(
-            [
-                xm.python_container(
-                    path='.',
-                    base_image=framework_defaults.base_image('jax', 'gpu'),  # 使用GPU基础镜像
-                    entrypoint=xm.ModuleName(module),
-                    use_deep_module=True,
-                    executor_spec=executor.Spec(),
-                    args=executable_args,
-                )
-            ]
+        spec = xm.PythonContainer(
+            path='./',
+            entrypoint=xm.ModuleName(module)
         )
+
+        executor = xm_local.Local(experimental_stream_output=True)
+
+        [executable] = experiment.package([
+        xm.Packageable(
+            executable_spec=spec,
+            executor_spec=executor.Spec(),
+        ),
+        ])
+
+        job_requirements = xm.JobRequirements(
+            ram=24 * xm.GiB,  
+            cpu=64,            
+            a100=2             
+        )
+
+
+        # executor = xm_local.Local(experimental_stream_output=True)
+
+        # save_dir = FLAGS.save_folder_pattern.format(
+        #     user=getpass.getuser(),
+        #     exp_name=exp_name,
+        #     exp_id=experiment.experiment_id
+        # )
+        # executable_args['config.experiment.save_root'] = save_dir
+        # module = 'discs.experiment.main_sampling'
+        
+        # (executable,) = experiment.package(
+        #     [
+        #         # xm.container(
+        #         #     image_path='sldmcmc:latest',
+        #         #     entrypoint=xm.ModuleName(module),
+        #         #     use_deep_module=True,
+        #         #     executor_spec=executor.Spec(),
+        #         #     args=executable_args,
+        #         # )
+
+        #         xm.Packageable(
+        #             executable_spec=xm.PythonContainer(path="../sldmcmc.tar.gz", entrypoint=xm.ModuleName(module)),
+        #             # executor_spec=xm_local.Local.Spec(),
+        #             executor_spec=executor.Spec(),
+        #             args=executable_args,
+        #         )
+        #     ]
+        # )
 
         async def make_job(work_unit, **kwargs):
             args = copy.deepcopy(executable_args)

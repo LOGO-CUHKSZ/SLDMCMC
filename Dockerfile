@@ -1,9 +1,5 @@
 FROM nvidia/cuda:12.1.1-cudnn8-runtime-ubuntu22.04
 
-ENV http_proxy="http://logo:mihomo@10.26.1.22:7895"
-ENV https_proxy="http://logo:mihomo@10.26.1.22:7895"
-ENV ftp_proxy="http://logo:mihomo@10.26.1.22:7895"
-
 RUN apt-get update && apt-get install -y wget && rm -rf /var/lib/apt/lists/*
 RUN wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh -O ~/miniconda.sh && \
     bash ~/miniconda.sh -b -p /opt/conda && \
@@ -34,3 +30,5 @@ ENV CUDNN_VERSION=8
 # docker build -t sldmcmc .
 
 # docker run --gpus all -e CUDA_VISIBLE_DEVICES=2,3 -it -v $(pwd):/sldmcmc -v $(pwd)/DISCS-DATA:/DISCS-DATA -v $(pwd)/results:/results sldmcmc /bin/bash
+
+# source activate sldmcmc

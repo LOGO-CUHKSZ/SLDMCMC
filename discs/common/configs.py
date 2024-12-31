@@ -1,10 +1,12 @@
 """Main Config Structure."""
 
 from ml_collections import config_dict
-
+import os
 
 def get_config():
   """Get common config sketch."""
+  current_file_path = os.path.dirname(os.path.abspath(__file__))
+  save_root = os.path.join(current_file_path, '../../results')
   general_config = dict(
       model=dict(
           name='',
@@ -25,7 +27,7 @@ def get_config():
           shuffle_buffer_size=0,
           log_every_steps=1000,
           plot_every_steps=10,
-          save_root='./discs/results',
+          save_root=save_root,
           fig_folder='',
           save_every_steps=10000,
           save_samples=False,
