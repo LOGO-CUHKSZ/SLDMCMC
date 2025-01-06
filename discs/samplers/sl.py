@@ -188,6 +188,8 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
         model.get_value_and_grad = functools.partial(model.get_value_and_grad_sl, y=y, alpha=self.alpha, sigma=sigma, t=self.ts[k])
 
         n_steps = self.mcmc_steps[k]
+        warmup_steps = n_steps - jnp.asarray(n_steps*self.config.sampler.mcmc_sample_ratio, dtype=jnp.int32)
+
         def dmcmc_sampling(rng_key, x, state):
             carry = (jnp.zeros_like(x), x, state, rng_key)
 
@@ -206,11 +208,11 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
                 est_vals_mean = self.compute_mean(est_vals_mean, new_x, self.beta, i)
                 return (est_vals_mean, new_x, state, rng_key)
             
-            carry = jax.lax.fori_loop(0, jnp.asarray(n_steps*(1-self.config.sampler.mcmc_sample_ratio), dtype=jnp.int32), dmcmc_step, carry)
+            carry = jax.lax.fori_loop(0, warmup_steps, dmcmc_step, carry)
             est_vals_mean, new_x, state, rng_key = carry
 
             carry = (jnp.zeros_like(x), new_x, state, rng_key)
-            carry = jax.lax.fori_loop(jnp.asarray(n_steps*(1-self.config.sampler.mcmc_sample_ratio), dtype=jnp.int32), n_steps, dmcmc_step, carry)
+            carry = jax.lax.fori_loop(0, n_steps-warmup_steps, dmcmc_step, carry)
             est_vals_mean, new_x, state, rng_key = carry
             return est_vals_mean, new_x,  state
 
