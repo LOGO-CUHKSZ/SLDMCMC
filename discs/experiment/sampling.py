@@ -750,6 +750,8 @@ class CO_Experiment(Experiment):
         chain, best_ratio[sample_mask], running_time, best_samples
     )
     saver.save_results(acc_ratios, hops, None, running_time)
+    if self.logger:
+      self.logger.log({'Final best ratio': jax.device_put(best_ratio[sample_mask], jax.devices('cpu')[0]).mean()})
 
   def _initialize_chain_vars(self, bshape):
     t_schedule = self._build_temperature_schedule(self.config)
