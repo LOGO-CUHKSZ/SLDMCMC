@@ -168,6 +168,12 @@ def process_keys(dict_o_keys):
   return dict_o_keys
 
 
+def find_best_folder(parent_folder):
+  folders = os.listdir(parent_folder)
+  #TODO:...
+  
+
+
 def main(argv) -> None:
   if len(argv) > 1:
     raise app.UsageError('Too many command-line arguments.')
@@ -182,9 +188,9 @@ def main(argv) -> None:
   res = []
   res.append(['sampler', 'cut ratio', 'balanceness'])
   for folder in folders:
+    sampler_name = folder
     subfolderpath = os.path.join(FLAGS.gcs_results_path, folder)
-    res_dic = get_experiment_config(folder)
-    res_dic = process_keys(res_dic)
+
     filename = os.path.join(subfolderpath, 'results.pkl')
     new_res = []
     with open(filename, 'rb') as f:
@@ -194,19 +200,15 @@ def main(argv) -> None:
       adj_mat = nx.to_numpy_array(g)
       cr, bl, message = evaluate(x, len(g), len(g.edges()) * 2, adj_mat, ng)
       print(message)
-      print(res_dic['name'])
       print('cut ratio', cr)
       print('balanceness', bl)
-      new_res.append(res_dic['name'])
+      new_res.append(sampler_name)
       new_res.append(cr)
       new_res.append(bl)
     res.append(new_res)
   
-  f_name = str.split(FLAGS.gcs_results_path,'/')[-1]
-  file_path = os.path.join('./discs/common/normcut_csv/', f_name)
-  if not os.path.exists(file_path):
-    os.makedirs(file_path)
-  with open(file_path+'/res.csv', 'w', newline='') as file:
+
+  with open(FLAGS.gcs_results_path+'/postprocess_res.csv', 'w', newline='') as file:
     writer = csv.writer(file)
     writer.writerows(res)
       

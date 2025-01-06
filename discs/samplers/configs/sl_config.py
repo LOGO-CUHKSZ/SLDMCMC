@@ -11,10 +11,17 @@ def get_config():
       use_exponential_integrator=True,
       use_logarithmic_discretization=False,
       T=100,
-      K=100,
-      # batch_size=32,
+
+      K = 1024,
+      min_mcmc_steps=6,
+      mcmc_step_decay_rate=0.05,
+      mcmc_sample_ratio=0.5,
 
       dmcmc_name='path_auxiliary',
-      n_mcmc_steps=10,
+      sigma = 1.,
+      
+      mean_estimator='naive', # naive, exp 
+      beta=0.1,
+
   )
   return config_dict.ConfigDict(sampler_config)

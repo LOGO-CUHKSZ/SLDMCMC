@@ -8,10 +8,10 @@ def get_config():
       experiment=dict(
           batch_size=32,
           t_schedule='exp_decay',
-          chain_length=400000,
+          chain_length=50000,
           log_every_steps=100,
           save_every_steps=100,
-          decay_rate=0.005,
+          decay_rate=0.05,
           final_temperature=0.0001,
           init_temperature=1,
           save_root='',

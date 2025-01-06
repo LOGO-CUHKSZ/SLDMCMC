@@ -10,6 +10,7 @@ import numpy as np
 import optax
 import tqdm
 import copy
+import wandb
 
 class Experiment:
   """Experiment class that generates chains of samples."""
@@ -20,9 +21,12 @@ class Experiment:
     self.config_sampler = config.sampler
     self.parallel = False
     self.sample_idx = None
+    self.logger=None
     self.num_saved_samples = config.get('nun_saved_samples', 4)
     if jax.local_device_count() != 1 and self.config.run_parallel:
       self.parallel = True
+    if config.experiment.get('use_wandb', False):
+      self.logger = wandb
 
   def _initialize_model_and_sampler(self, rnd, model, sampler):
     """Initializes model params, sampler state and gets the initial samples."""
@@ -573,7 +577,7 @@ class CO_Experiment(Experiment):
   def _build_temperature_schedule(self, config):
     """Temperature schedule."""
     if self.config_sampler.name.lower() == 'sl':
-      steps = self.config.chain_length #// self.config_sampler.K
+      steps = self.config_sampler.K
     else:
       steps = self.config.chain_length
     if config.t_schedule == 'constant':
@@ -618,16 +622,20 @@ class CO_Experiment(Experiment):
         sample_mask,
         best_samples,
     ) = self._initialize_chain_vars(bshape)
-    best_res = 0
     stp_burnin, stp_mixing, get_hop, obj_fn, _ = compiled_fns
     fn_reshape = lambda x: jnp.reshape(x, bshape + x.shape[1:])
+    if self.config_sampler.name.lower() == 'sl':
+      chain_length = self.config_sampler.K
+    else:
+      chain_length = self.config.chain_length
 
-    burn_in_length = int(self.config.chain_length * self.config.ess_ratio) + 1
+    burn_in_length = int(chain_length * self.config.ess_ratio) + 1
     for step in tqdm.tqdm(range(1, burn_in_length)):
       cur_temp = t_schedule(step)
       params['temperature'] = init_temperature * cur_temp
       rng = jax.random.fold_in(rng, step)
       step_rng = fn_reshape(jax.random.split(rng, math.prod(bshape)))
+      start = time.time()
       new_x, state, acc = stp_burnin(
           rng=step_rng,
           x=x,
@@ -635,8 +643,8 @@ class CO_Experiment(Experiment):
           state=state,
           x_mask=params['mask'],
       )
+      running_time += time.time() - start
       if step % self.config.log_every_steps == 0:
-      # if 1:
         if self.config_sampler.name.lower() == 'sl':
           eval_val = obj_fn(samples=acc, params=params)
         else:
@@ -649,7 +657,9 @@ class CO_Experiment(Experiment):
 
         br = np.array(best_ratio[sample_mask])
         br = jax.device_put(br, jax.devices('cpu')[0])
-        print('Best res:{}, Current res: {} at step {}'.format(best_res, ratio.mean(), step))
+        if self.logger:
+          self.logger.log({'ratio': jax.device_put(ratio, jax.devices('cpu')[0]).mean(), 'running time': running_time})
+          self.logger.log({'best ratio': br.mean(), 'running time': running_time})
 
         chain.append(br)
 
@@ -676,7 +686,7 @@ class CO_Experiment(Experiment):
         hops.append(get_hop(x, new_x))
       x = new_x
     
-    for step in tqdm.tqdm(range(burn_in_length, 1 + self.config.chain_length)):
+    for step in tqdm.tqdm(range(burn_in_length, 1 + chain_length)):
       cur_temp = t_schedule(step)
       params['temperature'] = init_temperature * cur_temp
       rng = jax.random.fold_in(rng, step)
@@ -690,8 +700,7 @@ class CO_Experiment(Experiment):
           x_mask=params['mask'],
       )
       running_time += time.time() - start
-      # if step % self.config.log_every_steps == 0:
-      if 1:
+      if step % self.config.log_every_steps == 0:
         if self.config_sampler.name.lower() == 'sl':
           eval_val = obj_fn(samples=acc, params=params)
         else:
@@ -704,7 +713,11 @@ class CO_Experiment(Experiment):
 
         br = np.array(best_ratio[sample_mask])
         br = jax.device_put(br, jax.devices('cpu')[0])
-        print('Best res:{}, Current res: {} at step {}'.format(best_res, br.mean(), step))
+        
+        if self.logger:
+          self.logger.log({'ratio': jax.device_put(ratio, jax.devices('cpu')[0]).mean(), 'running time': running_time})
+          self.logger.log({'best ratio': br.mean(), 'running time': running_time})
+
         chain.append(br)
 
         if self.config.save_samples or self.config_model.name == 'normcut':

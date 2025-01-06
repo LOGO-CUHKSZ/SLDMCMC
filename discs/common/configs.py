@@ -36,6 +36,7 @@ def get_config():
           co_opt_prob=False,
           window_size=10,
           window_stride=10,
+          use_wandb=False,
       ),
   )
   return config_dict.ConfigDict(general_config)

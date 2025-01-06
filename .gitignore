@@ -5,3 +5,6 @@ playground.ipynb
 results*/
 storage/
 DISCS-DATA/
+wandb*/
+# ignore sweep files
+sweep*/

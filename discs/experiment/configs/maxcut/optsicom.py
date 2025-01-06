@@ -6,7 +6,7 @@ def get_config():
   """Get config."""
   exp_config = dict(
       experiment=dict(
-          batch_size=32,
+          batch_size=16,
           t_schedule='exp_decay',
           chain_length=25000,
           log_every_steps=100,
