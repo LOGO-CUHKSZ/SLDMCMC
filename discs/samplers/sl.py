@@ -145,7 +145,7 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
         # Initialize the state. This might involve sampling an initial distribution.
         state = super().make_init_state(rng)
         state['sde_step'] = jnp.zeros(shape=(), dtype=jnp.int32)
-        if self.config.experiment.evaluator == 'co_eval':
+        if self.config.experiment.evaluator == 'co_eval' and  self.config.model.num_models >= jax.local_device_count():
             state['last_mcmc_iterate'] = jnp.zeros((self.config.experiment.batch_size, *self.sample_shape))
         else:
             state['last_mcmc_iterate'] = jnp.zeros((self.config.experiment.batch_size// jax.local_device_count(), *self.sample_shape))
@@ -196,13 +196,13 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
             def dmcmc_step(i, carry):
                 est_vals_mean, x, state, rng_key = carry
                 rng_key, subkey = jax.random.split(rng_key)
-                temp_model_param = update_temperature(model_param, self.schedule, state['steps'] + 1)
+                temp_model_param = self.update_temperature(model_param, self.schedule, state['steps'] + 1)
                 new_x, state, _ = dmcmc_step_fn(
                     rng=subkey,
                     x=x,
                     model_param=temp_model_param,
                     state=state,
-                    x_mask=temp_model_param['mask'],
+                    x_mask=temp_model_param.get('mask', None),
                 )
                 new_x = jnp.asarray(new_x, dtype=jnp.float32)
                 est_vals_mean = self.compute_mean(est_vals_mean, new_x, self.beta, i)

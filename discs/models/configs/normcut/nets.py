@@ -13,6 +13,7 @@ def get_model_config(cfg_str):
       max_num_edges=0,
       num_instances=0,
       num_categories=3,
+      num_groups=3,
       shape=(0,),
       rand_type=extra_cfg['r'],
       penalty=0.0005,

@@ -28,7 +28,8 @@ class TextInfilling(abstractmodel.AbstractModel):
         self.single_get_value_and_grad, [None, (0)]
     )
     self.get_value_and_grad_sl_vmap = jax.vmap(
-        self.single_get_value_and_grad_sl, [None, (0)]
+        self.single_get_value_and_grad_sl, 
+        in_axes=(None, (0), (0), None, None, None)
     )
 
   def load_dataset(self, data_root):
@@ -119,10 +120,10 @@ class TextInfilling(abstractmodel.AbstractModel):
     ll = res[0].reshape(bs)
     return (ll, res[1])
   
-  def get_value_and_grad_sl(self, params, x):
+  def get_value_and_grad_sl(self, params, x, y, alpha, sigma, t):
     bs = x.shape[0]
     print(x.shape)
-    res = self.get_value_and_grad_sl_vmap(params, x)
+    res = self.get_value_and_grad_sl_vmap(params, x, y, alpha, sigma, t)
     ll = res[0].reshape(bs)
     return (ll, res[1])
 
@@ -171,7 +172,7 @@ class TextInfilling(abstractmodel.AbstractModel):
       categ_z = (z*jnp.arange(self.num_categories, dtype=jnp.float32).reshape(1,1,-1)).sum(-1)
       sl_term = -(alpha.alpha(t)/sigma) ** 2/ 2/ t * jnp.sum(categ_z*categ_z - 2*y*categ_z/alpha.alpha(t), axis=-1)
 
-      loglikelihood = self.forward(params, z)
+      loglikelihood = self.single_forward(params, z)
       loglikelihood = loglikelihood + sl_term
       return jnp.sum(loglikelihood), loglikelihood
     

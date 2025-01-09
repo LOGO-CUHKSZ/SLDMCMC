@@ -8,7 +8,7 @@ from absl import flags
 
 from discs.common import data_loader
 from discs.common import utils
-from discs.common import plot
+from discs.plot_results import plot
 from discs.learning import train
 from discs.models import rbm
 from discs.samplers.blockgibbs import RBMBlockGibbsSampler
@@ -90,9 +90,11 @@ def main(argv: Sequence[str]) -> None:
   if len(argv) > 1:
     raise app.UsageError('Too many command-line arguments.')
   config = _CONFIG.value
-  config.experiment.save_root = os.path.join(
-      FLAGS.save_root, config.experiment.rbm_config)
+
+  config.experiment.save_root = os.path.abspath(os.path.join(
+      FLAGS.save_root, config.experiment.rbm_config))
   logger = utils.setup_logging(config)
+  print(config)
   train_dataset = tfds.load(config.experiment.dataset, split='train')
   with config.unlocked():
     config.model.data_mean = train.get_data_mean(train_dataset)

@@ -3,6 +3,7 @@ import functools
 import time
 from discs.common import math_util as math
 from discs.common import utils
+from discs.common.normcut_evaluator import evaluate
 import flax
 import jax
 import jax.numpy as jnp
@@ -10,6 +11,7 @@ import numpy as np
 import optax
 import tqdm
 import copy
+import networkx as nx
 import wandb
 
 class Experiment:
@@ -567,6 +569,15 @@ class CO_Experiment(Experiment):
     self.ref_obj = jnp.array(reference_obj)
     if self.config_model.name == 'mis':
       self.ref_obj = jnp.ones_like(self.ref_obj)
+    # if self.config_model.name == 'normcut':
+    #   import os
+    #   ng = self.config_model.num_groups
+    #   data_root = self.config_model.data_root
+    #   fname = os.path.join(data_root, self.config_model.graph_type, self.config_model.rand_type + '.pkl')
+    #   with open(fname, 'rb') as f:
+    #     g = pickle.load(f)
+    #   adj_mat = nx.to_numpy_array(g)
+    #   self.normcut_evaluate = lambda x : evaluate(x, len(g), len(g.edges()) * 2, adj_mat, ng)
     self.sample_idx = jnp.array(sample_idx)
     return params, x0, state
 
@@ -660,6 +671,8 @@ class CO_Experiment(Experiment):
         if self.logger:
           self.logger.log({'ratio': jax.device_put(ratio, jax.devices('cpu')[0]).mean(), 'running time': running_time})
           self.logger.log({'best ratio': br.mean(), 'running time': running_time})
+        else:
+          print('best ratio:', br.mean(), 'ratio:', jax.device_put(ratio, jax.devices('cpu')[0]).mean(), 'running time:', running_time)
 
         chain.append(br)
 
@@ -717,6 +730,8 @@ class CO_Experiment(Experiment):
         if self.logger:
           self.logger.log({'ratio': jax.device_put(ratio, jax.devices('cpu')[0]).mean(), 'running time': running_time})
           self.logger.log({'best ratio': br.mean(), 'running time': running_time})
+        else:
+          print('best ratio:', br.mean(), 'ratio:', jax.device_put(ratio, jax.devices('cpu')[0]).mean(), 'running time:', running_time)
 
         chain.append(br)
 

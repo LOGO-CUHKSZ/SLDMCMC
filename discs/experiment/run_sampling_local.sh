@@ -11,7 +11,7 @@ if [ -z "$sampler" ]; then
     exit 1
 fi
 
-default="default_value"
+default=""
 graph_type=${graph_type:-$default}
 echo "$model"
 echo "$sampler"
