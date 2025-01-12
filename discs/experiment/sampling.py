@@ -143,14 +143,28 @@ class Experiment:
     if self.config.evaluator == 'co_eval':
       step_fn = jax.vmap(functools.partial(sampler.step, model=model))
       obj_fn = self._vmap_evaluator(evaluator, model)
+      if self.config_sampler.name.lower() == 'sl':
+        init_fn = jax.vmap(functools.partial(sampler.init_y, model=model))
+      else:
+        init_fn = None
     else:
       step_fn = functools.partial(sampler.step, model=model)
       obj_fn = evaluator.evaluate
+      if self.config_sampler.name.lower() == 'sl':
+        init_fn = functools.partial(sampler.init_y, model=model)
+      else:
+        init_fn = None
 
     get_hop = jax.jit(self._get_hop)
     compiled_step = self._compile_sampler_step(step_fn)
     compiled_step_burnin = compiled_step
     compiled_step_mixing = compiled_step
+    
+    if self.config_sampler.name.lower() == 'sl':
+      compiled_init = self._compile_sampler_step(init_fn)
+    else:
+      compiled_init = None
+
     compiled_obj_fn = self._compile_evaluator(obj_fn)
     model_frwrd = jax.jit(model.forward)
     return (
@@ -158,6 +172,7 @@ class Experiment:
         compiled_step_mixing,
         get_hop,
         compiled_obj_fn,
+        compiled_init,
         model_frwrd,
     )
 
@@ -251,7 +266,7 @@ class Sampling_Experiment(Experiment):
     # sample used to map for ess computation
     rng_x0_ess, rng = jax.random.split(rng)
     x0_ess = model.get_init_samples(rng_x0_ess, 1)
-    stp_burnin, stp_mixing, get_hop, obj_fn, _ = compiled_fns
+    stp_burnin, stp_mixing, get_hop, obj_fn, init_fn, _ = compiled_fns
     get_mapped_samples, eval_metric = self._compile_additional_fns(evaluator)
     rng = jax.random.PRNGKey(10)
     selected_chains = jax.random.choice(
@@ -500,7 +515,7 @@ class Text_Infilling_Experiment(Sampling_Experiment):
     (_, acc_ratios, hops, running_time, _) = self._initialize_chain_vars()
 
     fn_reshape = lambda x: jnp.reshape(x, bshape + x.shape[1:])
-    stp_burnin, stp_mixing, get_hop, _, model_frwrd = compiled_fns
+    stp_burnin, stp_mixing, get_hop, _, init_fn, model_frwrd = compiled_fns
 
     # burn in
     burn_in_length = int(self.config.chain_length * self.config.ess_ratio) + 1
@@ -633,10 +648,21 @@ class CO_Experiment(Experiment):
         sample_mask,
         best_samples,
     ) = self._initialize_chain_vars(bshape)
-    stp_burnin, stp_mixing, get_hop, obj_fn, _ = compiled_fns
+    stp_burnin, stp_mixing, get_hop, obj_fn, init_fn,  _ = compiled_fns
     fn_reshape = lambda x: jnp.reshape(x, bshape + x.shape[1:])
     if self.config_sampler.name.lower() == 'sl':
       chain_length = self.config_sampler.K
+      rng, init_rng = jax.random.split(rng)
+      cur_temp = t_schedule(1)
+      params['temperature'] = init_temperature * cur_temp
+      init_rng = fn_reshape(jax.random.split(init_rng, math.prod(bshape)))
+      x, state = init_fn(
+          rng=init_rng,
+          x=x,
+          model_param=params,
+          state=state,
+          x_mask=params['mask'],
+      )
     else:
       chain_length = self.config.chain_length
 

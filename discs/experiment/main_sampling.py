@@ -31,6 +31,7 @@ flags.DEFINE_string('log_every_steps', None, 'log freq for the experiment')
 flags.DEFINE_string('graph_type', None, 'Graph type for the model')
 flags.DEFINE_string('cfg_str', None, 'Configuration string for the model')
 
+
 # sampler config especially for sl
 flags.DEFINE_string('algorithm_name', 'geometric_2_1', 'Algorithm name for the sampler')
 flags.DEFINE_string('epsilon', '1e-1', 'Epsilon value for the sampler')
@@ -40,15 +41,11 @@ flags.DEFINE_boolean('use_exponential_integrator', True, 'Whether to use exponen
 flags.DEFINE_boolean('use_logarithmic_discretization', False, 'Whether to use logarithmic discretization')
 
 flags.DEFINE_string('K', '1024', 'MCMC steps ratio for the sampler')
-flags.DEFINE_string('min_mcmc_steps', '6', 'MCMC steps ratio for the sampler')
-flags.DEFINE_string('mcmc_step_decay_rate', '0.05', 'Sigma value for the sampler')
-flags.DEFINE_string('mcmc_sample_ratio', '0.5', 'MCMC sample ratio for the sampler')
-
-
+flags.DEFINE_string('init_y_ula_step', '100', 'MCMC steps ratio for the sampler')
+flags.DEFINE_string('mcmc_steps_in_ula', '10', 'MCMC steps during ULA initialization for the sampler')
+flags.DEFINE_string('mcmc_sample_ratio', '0.9', 'MCMC sample ratio for the sampler')
+flags.DEFINE_string('sigma', '10.', 'Sigma value for the sampler')
 flags.DEFINE_string('dmcmc_name', 'path_auxiliary', 'DMCMC name for the sampler')
-flags.DEFINE_string('sigma', '1.', 'Sigma value for the sampler')
-flags.DEFINE_string('mean_estimator', 'naive', 'Mean estimator for the sampler')
-flags.DEFINE_string('beta',' 0.1', 'Beta value for the sampler')
 
 
 def update_save_dir(config):
@@ -134,16 +131,14 @@ def get_main_config():
     config.sampler.use_snr_discretization = FLAGS.use_snr_discretization
     config.sampler.use_exponential_integrator = FLAGS.use_exponential_integrator
     config.sampler.use_logarithmic_discretization = FLAGS.use_logarithmic_discretization
-    
-    config.sampler.min_mcmc_steps = int(FLAGS.min_mcmc_steps)
+
     config.sampler.K = int(FLAGS.K)
-    config.sampler.mcmc_step_decay_rate = float(FLAGS.mcmc_step_decay_rate)
+    config.sampler.init_y_ula_step = int(FLAGS.init_y_ula_step)
+    config.sampler.mcmc_steps_in_ula = int(FLAGS.mcmc_steps_in_ula)
     config.sampler.mcmc_sample_ratio = float(FLAGS.mcmc_sample_ratio)
+    config.sampler.sigma = float(FLAGS.sigma)
 
     config.sampler.dmcmc_name = FLAGS.dmcmc_name
-    config.sampler.sigma = float(FLAGS.sigma)
-    config.sampler.mean_estimator = FLAGS.mean_estimator
-    config.sampler.beta = float(FLAGS.beta)
 
   return config
 

@@ -5,23 +5,20 @@ def get_config():
   sampler_config = dict(
       name='sl',
       algorithm_name='geometric_2_1', # classic, geometric_1_1, geometric_2_1
-      epsilon=1e-1,
+      epsilon=3e-1,
       epsilon_end=1e-2,
-      use_snr_discretization=True,
+      use_snr_discretization=False,
       use_exponential_integrator=True,
       use_logarithmic_discretization=False,
       T=100,
 
       K = 1024,
-      min_mcmc_steps=6,
-      mcmc_step_decay_rate=0.05,
-      mcmc_sample_ratio=0.5,
+      init_y_ula_step = 10,
+      mcmc_steps_in_ula=100,
+      mcmc_sample_ratio=0.9,
+      sigma = 10.,
 
       dmcmc_name='path_auxiliary',
-      sigma = 1.,
-      
-      mean_estimator='naive', # naive, exp 
-      beta=0.1,
 
   )
   return config_dict.ConfigDict(sampler_config)
