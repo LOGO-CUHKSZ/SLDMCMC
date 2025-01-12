@@ -184,8 +184,8 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
         rng, subkey_dmcmc_sampling, subkey_sde_int = random.split(rng, 3)        
 
         # sample from p(X|Yt) by discrete MCMC
-        dmcmc_step_fn = functools.partial(self.dmcmc_sampler.step, model=model)
         model.get_value_and_grad = functools.partial(model.get_value_and_grad_sl, y=y, alpha=self.alpha, sigma=sigma, t=self.ts[k])
+        dmcmc_step_fn = functools.partial(self.dmcmc_sampler.step, model=model)
 
         n_steps = self.mcmc_steps[k]
         warmup_steps = n_steps - jnp.asarray(n_steps*self.config.sampler.mcmc_sample_ratio, dtype=jnp.int32)
