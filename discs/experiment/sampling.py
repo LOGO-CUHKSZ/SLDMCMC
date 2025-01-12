@@ -656,6 +656,7 @@ class CO_Experiment(Experiment):
       cur_temp = t_schedule(1)
       params['temperature'] = init_temperature * cur_temp
       init_rng = fn_reshape(jax.random.split(init_rng, math.prod(bshape)))
+      start = time.time()
       x, state = init_fn(
           rng=init_rng,
           x=x,
@@ -663,6 +664,7 @@ class CO_Experiment(Experiment):
           state=state,
           x_mask=params['mask'],
       )
+      running_time += time.time() - start
     else:
       chain_length = self.config.chain_length
 
@@ -698,7 +700,7 @@ class CO_Experiment(Experiment):
           self.logger.log({'mean ratio': jax.device_put(best_ratio, jax.devices('cpu')[0]).mean(), 'running time': running_time})
           self.logger.log({'test ratio': br.mean(), 'running time': running_time})
         else:
-          print('best ratio:', br.mean(), 'mean ratio:', jax.device_put(best_ratio, jax.devices('cpu')[0]).mean(), 'running time:', running_time)
+          print('test ratio:', br.mean(), 'mean ratio:', jax.device_put(best_ratio, jax.devices('cpu')[0]).mean(), 'running time:', running_time)
 
         chain.append(br)
 
@@ -757,7 +759,7 @@ class CO_Experiment(Experiment):
           self.logger.log({'mean ratio': jax.device_put(best_ratio, jax.devices('cpu')[0]).mean(), 'running time': running_time})
           self.logger.log({'test ratio': br.mean(), 'running time': running_time})
         else:
-          print('best ratio:', br.mean(), 'mean ratio:', jax.device_put(best_ratio, jax.devices('cpu')[0]).mean(), 'running time:', running_time)
+          print('test ratio:', br.mean(), 'mean ratio:', jax.device_put(best_ratio, jax.devices('cpu')[0]).mean(), 'running time:', running_time)
 
         chain.append(br)
 

@@ -11,7 +11,7 @@ def create_sweep_yaml(args):
 
 
     sweep_config = {
-        'name': f'{args.model}_{args.graph_type}_{args.cfg_str}_{args.dmcmc_name}',
+        'name': f'{args.model}_{args.graph_type}_{args.cfg_str}_{args.dmcmc_name}_with_init',
         'project': 'sldmcmc',
         'program': 'discs/experiment/main_sampling.py',
         'method': 'bayes',
@@ -21,32 +21,51 @@ def create_sweep_yaml(args):
         },
          'parameters': {
             'epsilon': {
-                'distribution': 'uniform',
-                'min': 1e-4,
-                'max': 1e-1
+                'distribution': 'q_uniform',
+                'min': 1e-2,
+                'max': 3e-1,
+                'q': 1e-2 
             },
             'epsilon_end': {
                 'distribution': 'uniform',
                 'min': 1e-4,
-                'max': 1e-1
+                'max': 1e-1,
             },
-            'K': {
-                'values': [256, 512, 1024]
+
+            'init_y_ratio': {
+                'values': [.15, .2, .3, .4, .5]
             },
-            'mcmc_step_decay_rate': {
+            'ula_steps': {
+                'values': [32, 64, 128, 256]
+            },
+            'ula_step_asc_ratio': {
                 'distribution': 'uniform',
                 'min': 1e-4,
                 'max': 1e-1,
             },
-            'mcmc_sample_ratio': {
+            'ula_est_mean_ratio': {
                 'distribution': 'uniform',
                 'min': 0.1,
                 'max': 1,
             },
-            'sigma': {
+
+
+            'K': {
+                'values': [256, 512, 1024]
+            },
+            'dmcmc_step_decay_rate': {
                 'distribution': 'uniform',
-                'min': 1e-1,
-                'max': 10
+                'min': 1e-4,
+                'max': 1e-1,
+            },
+            'dmcmc_est_mean_ratio': {
+                'distribution': 'uniform',
+                'min': 0.1,
+                'max': 1,
+            },
+
+            'sigma': {
+                'values': [1,3,5,7,10]
             },
             
             # fixed parameters
@@ -78,7 +97,7 @@ def create_sweep_yaml(args):
         }
     }
 
-    base_dir = f"./wandb_configs/{args.dmcmc_name}/{args.model}"
+    base_dir = f"./wandb_configs_with_init/{args.dmcmc_name}/{args.model}"
     if not os.path.exists(base_dir):
         os.makedirs(base_dir)
     if args.graph_type is None:

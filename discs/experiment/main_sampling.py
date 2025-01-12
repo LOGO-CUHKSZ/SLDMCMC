@@ -44,12 +44,12 @@ flags.DEFINE_boolean('use_logarithmic_discretization', False, 'Whether to use lo
 flags.DEFINE_string('init_y_ratio', '.1', 'init_y_ratio for the sampler')
 flags.DEFINE_string('ula_steps', '100', 'MCMC steps ratio for the sampler')
 flags.DEFINE_string('ula_step_asc_ratio', '0.1', 'init_asc_ratio for the sampler')
-flags.DEFINE_string('ula_step_min', '5', 'ula_step_min for the sampler')
+flags.DEFINE_string('ula_step_min', '4', 'ula_step_min for the sampler')
 flags.DEFINE_string('ula_est_mean_ratio', '0.9', 'MCMC sample ratio for the sampler')
 
 flags.DEFINE_string('K', '1024', 'MCMC steps ratio for the sampler')
 flags.DEFINE_string('dmcmc_step_decay_rate', '0.1', 'MCMC step decay rate for the sampler')
-flags.DEFINE_string('dmcmc_step_min', '5', 'MCMC step min for the sampler')
+flags.DEFINE_string('dmcmc_step_min', '4', 'MCMC step min for the sampler')
 flags.DEFINE_string('dmcmc_est_mean_ratio', '0.9', 'MCMC sample ratio for the sampler')
 
 
