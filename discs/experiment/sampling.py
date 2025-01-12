@@ -695,10 +695,10 @@ class CO_Experiment(Experiment):
         br = np.array(best_ratio[sample_mask])
         br = jax.device_put(br, jax.devices('cpu')[0])
         if self.logger:
-          self.logger.log({'ratio': jax.device_put(ratio, jax.devices('cpu')[0]).mean(), 'running time': running_time})
-          self.logger.log({'best ratio': br.mean(), 'running time': running_time})
+          self.logger.log({'mean ratio': jax.device_put(best_ratio, jax.devices('cpu')[0]).mean(), 'running time': running_time})
+          self.logger.log({'test ratio': br.mean(), 'running time': running_time})
         else:
-          print('best ratio:', br.mean(), 'ratio:', jax.device_put(ratio, jax.devices('cpu')[0]).mean(), 'running time:', running_time)
+          print('best ratio:', br.mean(), 'mean ratio:', jax.device_put(best_ratio, jax.devices('cpu')[0]).mean(), 'running time:', running_time)
 
         chain.append(br)
 
@@ -754,10 +754,10 @@ class CO_Experiment(Experiment):
         br = jax.device_put(br, jax.devices('cpu')[0])
         
         if self.logger:
-          self.logger.log({'ratio': jax.device_put(ratio, jax.devices('cpu')[0]).mean(), 'running time': running_time})
-          self.logger.log({'best ratio': br.mean(), 'running time': running_time})
+          self.logger.log({'mean ratio': jax.device_put(best_ratio, jax.devices('cpu')[0]).mean(), 'running time': running_time})
+          self.logger.log({'test ratio': br.mean(), 'running time': running_time})
         else:
-          print('best ratio:', br.mean(), 'ratio:', jax.device_put(ratio, jax.devices('cpu')[0]).mean(), 'running time:', running_time)
+          print('best ratio:', br.mean(), 'mean ratio:', jax.device_put(best_ratio, jax.devices('cpu')[0]).mean(), 'running time:', running_time)
 
         chain.append(br)
 

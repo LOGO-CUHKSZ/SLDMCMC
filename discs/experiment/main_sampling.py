@@ -40,10 +40,19 @@ flags.DEFINE_boolean('use_snr_discretization', False, 'Whether to use SNR discre
 flags.DEFINE_boolean('use_exponential_integrator', True, 'Whether to use exponential integrator')
 flags.DEFINE_boolean('use_logarithmic_discretization', False, 'Whether to use logarithmic discretization')
 
+# init_y_ratio
+flags.DEFINE_string('init_y_ratio', '.1', 'init_y_ratio for the sampler')
+flags.DEFINE_string('ula_steps', '100', 'MCMC steps ratio for the sampler')
+flags.DEFINE_string('ula_step_asc_ratio', '0.1', 'init_asc_ratio for the sampler')
+flags.DEFINE_string('ula_step_min', '5', 'ula_step_min for the sampler')
+flags.DEFINE_string('ula_est_mean_ratio', '0.9', 'MCMC sample ratio for the sampler')
+
 flags.DEFINE_string('K', '1024', 'MCMC steps ratio for the sampler')
-flags.DEFINE_string('init_y_ula_step', '100', 'MCMC steps ratio for the sampler')
-flags.DEFINE_string('mcmc_steps_in_ula', '10', 'MCMC steps during ULA initialization for the sampler')
-flags.DEFINE_string('mcmc_sample_ratio', '0.9', 'MCMC sample ratio for the sampler')
+flags.DEFINE_string('dmcmc_step_decay_rate', '0.1', 'MCMC step decay rate for the sampler')
+flags.DEFINE_string('dmcmc_step_min', '5', 'MCMC step min for the sampler')
+flags.DEFINE_string('dmcmc_est_mean_ratio', '0.9', 'MCMC sample ratio for the sampler')
+
+
 flags.DEFINE_string('sigma', '10.', 'Sigma value for the sampler')
 flags.DEFINE_string('dmcmc_name', 'path_auxiliary', 'DMCMC name for the sampler')
 
@@ -132,12 +141,20 @@ def get_main_config():
     config.sampler.use_exponential_integrator = FLAGS.use_exponential_integrator
     config.sampler.use_logarithmic_discretization = FLAGS.use_logarithmic_discretization
 
-    config.sampler.K = int(FLAGS.K)
-    config.sampler.init_y_ula_step = int(FLAGS.init_y_ula_step)
-    config.sampler.mcmc_steps_in_ula = int(FLAGS.mcmc_steps_in_ula)
-    config.sampler.mcmc_sample_ratio = float(FLAGS.mcmc_sample_ratio)
-    config.sampler.sigma = float(FLAGS.sigma)
 
+    config.sampler.init_y_ratio = float(FLAGS.init_y_ratio)
+    config.sampler.ula_steps = int(FLAGS.ula_steps)
+    config.sampler.ula_step_asc_ratio = float(FLAGS.ula_step_asc_ratio)
+    config.sampler.ula_step_min = int(FLAGS.ula_step_min)
+    config.sampler.ula_est_mean_ratio = float(FLAGS.ula_est_mean_ratio)
+
+
+    config.sampler.K = int(FLAGS.K)
+    config.sampler.dmcmc_step_decay_rate = float(FLAGS.dmcmc_step_decay_rate)
+    config.sampler.dmcmc_step_min = int(FLAGS.dmcmc_step_min)
+    config.sampler.dmcmc_est_mean_ratio = float(FLAGS.dmcmc_est_mean_ratio)
+    
+    config.sampler.sigma = float(FLAGS.sigma)
     config.sampler.dmcmc_name = FLAGS.dmcmc_name
 
   return config
@@ -149,6 +166,8 @@ def main(_):
   utils.setup_logging(config)
 
   if config.sampler.name == 'sl':
+    assert config.sampler.ula_steps * config.sampler.ula_step_min <= config.experiment.chain_length * config.sampler.init_y_ratio, 'ULA steps should be less than chain length * init_y_ratio'
+    assert config.sampler.K * config.sampler.dmcmc_step_min <= config.experiment.chain_length * (1-config.sampler.init_y_ratio), 'DMCMC steps should be less than chain length * init_y_ratio'
     config.experiment.log_every_steps = 1
 
   if config.experiment.get('use_wandb', False):

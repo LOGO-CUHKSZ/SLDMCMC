@@ -51,6 +51,29 @@ def get_mcmc_steps_schedule(
     return jnp.asarray(schedule_int, dtype=jnp.int32)
 
 
+def dmcmc_sampling_given_yt(dmcmc_sampler, update_temperature, schedule, alpha, rng_key, y, t, sigma, n_step, model, model_param, x, dmcmc_state):
+    model.get_value_and_grad = functools.partial(model.get_value_and_grad_sl, y=y, alpha=alpha, sigma=sigma, t=t)
+    dmcmc_step_fn = functools.partial(dmcmc_sampler.step, model=model)        
+    def scan_fn(carry, i):
+        xs, x, state, rng_key = carry
+        rng_key, subkey = jax.random.split(rng_key)
+        temp_model_param = update_temperature(model_param, schedule, state['steps'] + 1)
+        new_x, state, _ = dmcmc_step_fn(
+            rng=subkey,
+            x=x,
+            model_param=temp_model_param,
+            state=state,
+            x_mask=temp_model_param.get('mask', None),
+        )
+        new_x = jnp.asarray(new_x, dtype=jnp.float32)
+        xs = xs.at[i].set(new_x)
+        return (xs, new_x, state, rng_key), None
+    xs = jnp.zeros((n_step, *x.shape), dtype=jnp.float32)
+    initial_carry = (xs, x, dmcmc_state, rng_key)
+    (final_xs, final_x, final_dmcmc_state, final_rng_key), _ = jax.lax.scan(scan_fn, initial_carry, jnp.arange(n_step))
+    return final_xs, final_x, final_dmcmc_state
+
+
 class StochasticLocalization(abstractsampler.AbstractSampler):
     """Stochastic Localization Sampler Class."""
     def __init__(self, config):
@@ -137,12 +160,17 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
             self.ts = make_time_discretization(T=self.T, K=config.sampler.K, eps_start=self.epsilon, eps_end=self.epsilon_end,
                                         split_in_middle=split_in_middle, log_start=log_start, log_end=log_end)
         
-        self.dmcmc_steps = np.ceil((config.experiment.chain_length - config.sampler.init_y_ula_step * config.sampler.mcmc_steps_in_ula) / config.sampler.K).astype(int)
+        # dmcmc_sampler, update_temperature, schedule, alpha,
+        ula_tot_mcmc_steps = config.experiment.chain_length * config.sampler.init_y_ratio
+        dmcmc_tot_mcmc_steps = config.experiment.chain_length - ula_tot_mcmc_steps
 
-        self.init_y_est_mean_steps = int(config.sampler.mcmc_steps_in_ula * config.sampler.mcmc_sample_ratio)
-        self.dmcmc_est_mean_steps = int(self.dmcmc_steps * config.sampler.mcmc_sample_ratio)
-        # self.mcmc_steps = get_mcmc_steps_schedule(config.sampler.K, config.experiment.chain_length - self.init_y_steps, config.sampler.min_mcmc_steps, config.sampler.mcmc_step_decay_rate)
-        # jax.debug.breakpoint()
+        self.ula_steps= get_mcmc_steps_schedule(config.sampler.ula_steps, ula_tot_mcmc_steps, config.sampler.ula_step_min, config.sampler.ula_step_asc_ratio)[::-1]
+        self.dmcmc_steps = get_mcmc_steps_schedule(config.sampler.K, dmcmc_tot_mcmc_steps, config.sampler.dmcmc_step_min, config.sampler.dmcmc_step_decay_rate)
+
+        # self.ula_steps = (jnp.ones(config.sampler.ula_steps, dtype=jnp.int32) * (ula_tot_mcmc_steps/config.sampler.ula_steps)).astype(jnp.int32)
+        # self.ula_steps = self.ula_steps.at[-1].add(ula_tot_mcmc_steps - self.ula_steps.sum())
+        # self.dmcmc_steps = (jnp.ones(config.sampler.K, dtype=jnp.int32) * (dmcmc_tot_mcmc_steps/config.sampler.K)).astype(jnp.int32)
+        # self.dmcmc_steps = self.dmcmc_steps.at[0].add(dmcmc_tot_mcmc_steps - self.dmcmc_steps.sum())
 
     def make_init_state(self, rng):
         """Init sampler state."""
@@ -170,28 +198,55 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
         sampler_state['last_est_vals_mean'] = est_vals_mean
         return sampler_state
 
-    def dmcmc_sampling_given_yt(self, rng_key, y, t, sigma, n_steps, model, model_param, x, dmcmc_state):
+    def dmcmc_sampling_given_yt(self, rng_key, y, t, sigma, n_step, sample_ratio, model, model_param, x, dmcmc_state):
         model.get_value_and_grad = functools.partial(model.get_value_and_grad_sl, y=y, alpha=self.alpha, sigma=sigma, t=t)
-        dmcmc_step_fn = functools.partial(self.dmcmc_sampler.step, model=model)        
-        def scan_fn(carry, i):
-            xs, x, state, rng_key = carry
-            rng_key, subkey = jax.random.split(rng_key)
-            temp_model_param = self.update_temperature(model_param, self.schedule, state['steps'] + 1)
-            new_x, state, _ = dmcmc_step_fn(
+        dmcmc_step_fn = functools.partial(self.dmcmc_sampler.step, model=model)
+
+        current_x = x
+        current_state = dmcmc_state
+        current_rng_key = rng_key
+
+        def body_fn(i, vals):
+            est_sum, current_x, current_state, current_rng_key = vals
+            
+            current_rng_key, subkey = jax.random.split(current_rng_key)
+            temp_model_param = self.update_temperature(model_param, self.schedule, current_state['steps'] + 1)
+            
+            new_x, current_state, _ = dmcmc_step_fn(
                 rng=subkey,
-                x=x,
+                x=current_x,
                 model_param=temp_model_param,
-                state=state,
+                state=current_state,
                 x_mask=temp_model_param.get('mask', None),
             )
             new_x = jnp.asarray(new_x, dtype=jnp.float32)
-            xs = xs.at[i].set(new_x)
-            return (xs, new_x, state, rng_key), None
+            est_sum = est_sum + new_x
+            return est_sum, new_x, current_state, current_rng_key
+        
+        warmup_steps = (n_step * (1 - sample_ratio)).astype(jnp.int32)
+        count_steps = n_step - warmup_steps
 
-        xs = jnp.zeros((n_steps, *x.shape), dtype=jnp.float32) 
-        initial_carry = (xs, x, dmcmc_state, rng_key)
-        (final_xs, final_x, final_dmcmc_state, final_rng_key), _ = jax.lax.scan(scan_fn, initial_carry, jnp.arange(n_steps))
-        return final_xs, final_x, final_dmcmc_state
+        def no_warmup_fn(vals):
+            est_sum, current_x, current_state, current_rng_key = vals
+            final_est_sum, final_x, final_dmcmc_state, final_rng_key = jax.lax.fori_loop(0, n_step, body_fn, (jnp.zeros_like(x, dtype=jnp.float32), current_x, current_state, current_rng_key))
+            return final_est_sum, final_x, final_dmcmc_state, final_rng_key
+        
+        def with_warmup_fn(vals):
+            est_sum, current_x, current_state, current_rng_key = vals
+            est_sum, current_x, current_state, current_rng_key = jax.lax.fori_loop(0, warmup_steps, body_fn, (jnp.zeros_like(x, dtype=jnp.float32), current_x, current_state, current_rng_key))
+            final_est_sum, final_x, final_dmcmc_state, final_rng_key = jax.lax.fori_loop(0, count_steps, body_fn, (jnp.zeros_like(x, dtype=jnp.float32), current_x, current_state, current_rng_key))
+            return final_est_sum, final_x, final_dmcmc_state, final_rng_key
+        
+        final_est_sum, final_x, final_dmcmc_state, final_rng_key = jax.lax.cond(
+            warmup_steps == 0, 
+            no_warmup_fn, 
+            with_warmup_fn,
+            (jnp.zeros_like(x, dtype=jnp.float32), current_x, current_state, current_rng_key)
+        )
+        
+
+        est_mean = final_est_sum / count_steps
+        return est_mean, final_x, final_dmcmc_state
 
     def init_y(self, model, rng, x, model_param, state, x_mask=None):
         _ = x_mask  # Not used here by default
@@ -200,24 +255,22 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
         sigma = state['sigma']
         y = sigma * math.sqrt(self.epsilon) * jax.random.normal(sub_key_init_y, shape=x.shape)
         step_size = jnp.square(sigma) * self.epsilon / 2.
-        
-        def scan_fn(carry, key):
+        keys = jax.random.split(sub_key_ula, self.config.sampler.ula_steps)
+
+        def scan_fn(carry, i):
             y, x, dmcmc_state = carry
-            
+            key = keys[i]
             rng_dmcmc, key_noise= random.split(key)
             # get the estimation of  E[X|Y_t0]
-            xs, x, dmcmc_state = self.dmcmc_sampling_given_yt(rng_dmcmc, y, self.epsilon, sigma, self.config.sampler.mcmc_steps_in_ula, model, model_param, x, dmcmc_state)
-            
-            #TODO: compute mean
-            est_vals_mean = xs[-self.init_y_est_mean_steps:].mean(axis=0)
+            n_step = self.ula_steps[i]
+            est_vals_mean, x, dmcmc_state = self.dmcmc_sampling_given_yt(rng_key=rng_dmcmc, y=y, t=self.epsilon, sigma=sigma, n_step=n_step, sample_ratio=self.config.sampler.ula_est_mean_ratio, model=model, model_param=model_param, x=x, dmcmc_state=dmcmc_state)
 
             grad_y = (self.alpha.alpha(self.epsilon) * est_vals_mean - y) / (jnp.square(sigma) * self.epsilon)
             noise = jax.random.normal(key_noise, shape=x.shape)
             y_next = y + step_size * grad_y + jnp.sqrt(2. * step_size) * noise
             return (y_next, x, dmcmc_state), None
 
-        keys = jax.random.split(sub_key_ula, self.config.sampler.init_y_ula_step)
-        (y,x,dmcmc_state) , _ = jax.lax.scan(scan_fn, (y, jnp.zeros_like(x), state['dmcmc_state']), keys)
+        (y,x,dmcmc_state) , _ = jax.lax.scan(scan_fn, (y, jnp.zeros_like(x), state['dmcmc_state']), jnp.arange(self.config.sampler.ula_steps))
         
         # update state
         state['dmcmc_state'] = dmcmc_state
@@ -235,47 +288,12 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
         y = jnp.asarray(x, dtype=jnp.float32)
         dmcmc_state = state['dmcmc_state']
         x0 = state['last_mcmc_iterate']
-        
-        # n_steps = self.mcmc_steps[k]
-
-        # # sample from p(X|Yt) by discrete MCMC
-        # model.get_value_and_grad = functools.partial(model.get_value_and_grad_sl, y=y, alpha=self.alpha, sigma=sigma, t=self.ts[k])
-        # dmcmc_step_fn = functools.partial(self.dmcmc_sampler.step, model=model)
-
-
-        # warmup_steps = n_steps - jnp.asarray(n_steps*self.config.sampler.mcmc_sample_ratio, dtype=jnp.int32)
-
-        # def dmcmc_sampling(rng_key, x, state):
-        #     carry = (jnp.zeros_like(x), x, state, rng_key)
-
-        #     def dmcmc_step(i, carry):
-        #         est_vals_mean, x, state, rng_key = carry
-        #         rng_key, subkey = jax.random.split(rng_key)
-        #         temp_model_param = self.update_temperature(model_param, self.schedule, state['steps'] + 1)
-        #         new_x, state, _ = dmcmc_step_fn(
-        #             rng=subkey,
-        #             x=x,
-        #             model_param=temp_model_param,
-        #             state=state,
-        #             x_mask=temp_model_param.get('mask', None),
-        #         )
-        #         new_x = jnp.asarray(new_x, dtype=jnp.float32)
-        #         est_vals_mean = self.compute_mean(est_vals_mean, new_x, self.beta, i)
-        #         return (est_vals_mean, new_x, state, rng_key)
-            
-        #     carry = jax.lax.fori_loop(0, warmup_steps, dmcmc_step, carry)
-        #     est_vals_mean, new_x, state, rng_key = carry
-
-        #     carry = (jnp.zeros_like(x), new_x, state, rng_key)
-        #     carry = jax.lax.fori_loop(0, n_steps-warmup_steps, dmcmc_step, carry)
-        #     est_vals_mean, new_x, state, rng_key = carry
-        #     return est_vals_mean, new_x,  state
-
-        # est_vals_mean, last_mcmc_iterate, dmcmc_state = dmcmc_sampling(subkey_dmcmc_sampling, x0, dmcmc_state)
 
         # sample from p(X|Yt) by discrete MCMC
-        xs, last_mcmc_iterate, dmcmc_state = self.dmcmc_sampling_given_yt(subkey_dmcmc_sampling, y, self.ts[k], sigma, self.dmcmc_steps, model, model_param, x0, dmcmc_state)
-        est_vals_mean = xs[-self.dmcmc_est_mean_steps:].mean(axis=0)
+        n_step = self.dmcmc_steps[k]
+        est_vals_mean, last_mcmc_iterate, dmcmc_state = self.dmcmc_sampling_given_yt(rng_key=subkey_dmcmc_sampling, y=y, t=self.ts[k], sigma=sigma, n_step=n_step,sample_ratio=self.config.sampler.dmcmc_est_mean_ratio, model=model, model_param=model_param, x=x0, dmcmc_state=dmcmc_state)
+
+        # est_vals_mean = xs.mean(axis=0) #TODO: compute mean
 
         # SDE Integration
         delta = self.ts[k + 1] - self.ts[k]

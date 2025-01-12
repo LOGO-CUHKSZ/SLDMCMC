@@ -12,12 +12,18 @@ def get_config():
       use_logarithmic_discretization=False,
       T=100,
 
-      K = 1024,
-      init_y_ula_step = 10,
-      mcmc_steps_in_ula=100,
-      mcmc_sample_ratio=0.9,
-      sigma = 10.,
+      init_y_ratio = 0.1,
+      ula_steps = 10,
+      ula_step_asc_ratio = 0.1,
+      ula_step_min=4,
+      ula_est_mean_ratio=0.9,
 
+      K = 1024,
+      dmcmc_step_decay_rate=0.1,
+      dmcmc_step_min=6,
+      dmcmc_est_mean_ratio=0.9,
+      
+      sigma = 10.,
       dmcmc_name='path_auxiliary',
 
   )
