@@ -164,7 +164,11 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
         ula_tot_mcmc_steps = config.experiment.chain_length * config.sampler.init_y_ratio
         dmcmc_tot_mcmc_steps = config.experiment.chain_length - ula_tot_mcmc_steps
 
-        self.ula_steps= get_mcmc_steps_schedule(config.sampler.ula_steps, ula_tot_mcmc_steps, config.sampler.ula_step_min, config.sampler.ula_step_asc_ratio)[::-1]
+        # self.ula_steps= get_mcmc_steps_schedule(config.sampler.ula_steps, ula_tot_mcmc_steps, config.sampler.ula_step_min, config.sampler.ula_step_asc_ratio)[::-1]
+        self.ula_steps = ula_tot_mcmc_steps // config.sampler.ula_steps if ula_tot_mcmc_steps % config.sampler.ula_steps == 0 else ula_tot_mcmc_steps // config.sampler.ula_steps + 1
+        self.ula_warmup_steps = self.ula_steps * (1 - config.sampler.ula_est_mean_ratio)
+        self.ula_count_steps = self.ula_steps - self.ula_warmup_steps
+
         self.dmcmc_steps = get_mcmc_steps_schedule(config.sampler.K, dmcmc_tot_mcmc_steps, config.sampler.dmcmc_step_min, config.sampler.dmcmc_step_decay_rate)
 
         # self.ula_steps = (jnp.ones(config.sampler.ula_steps, dtype=jnp.int32) * (ula_tot_mcmc_steps/config.sampler.ula_steps)).astype(jnp.int32)
@@ -197,6 +201,55 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
         sampler_state['initizalized'] = True
         sampler_state['last_est_vals_mean'] = est_vals_mean
         return sampler_state
+
+    def dmcmc_sampling_given_yt_init(self, rng_key, y, t, sigma, sample_ratio, model, model_param, x, dmcmc_state):
+        model.get_value_and_grad = functools.partial(model.get_value_and_grad_sl, y=y, alpha=self.alpha, sigma=sigma, t=t)
+        dmcmc_step_fn = functools.partial(self.dmcmc_sampler.step, model=model)
+
+        # warmup_steps = (n_step * (1 - sample_ratio)).astype(jnp.int32)
+        # count_steps = n_step - warmup_steps
+        
+        def scan_body(carry, i):
+            est_sum, current_x, current_state, current_rng_key = carry
+            current_rng_key, subkey = jax.random.split(current_rng_key)
+            temp_model_param = self.update_temperature(model_param, self.schedule, current_state['steps'] + 1)
+            
+            new_x, current_state, _ = dmcmc_step_fn(
+                rng=subkey,
+                x=current_x,
+                model_param=temp_model_param,
+                state=current_state,
+                x_mask=temp_model_param.get('mask', None),
+            )
+            new_x = jnp.asarray(new_x, dtype=jnp.float32)
+            est_sum = est_sum + new_x
+            return (est_sum, new_x, current_state, current_rng_key), new_x
+
+        def no_warmup_scan(carry):
+            est_sum, current_x, current_state, current_rng_key = carry
+            init_carry = (jnp.zeros_like(x, dtype=jnp.float32), current_x, current_state, current_rng_key)
+            (final_est_sum, final_x, final_dmcmc_state, final_rng_key), x_values = jax.lax.scan(scan_body, init_carry, jnp.arange(self.ula_steps))
+            return final_est_sum, final_x, final_dmcmc_state, final_rng_key
+        
+        def with_warmup_scan(carry):
+            est_sum, current_x, current_state, current_rng_key = carry
+            init_carry = (jnp.zeros_like(x, dtype=jnp.float32), current_x, current_state, current_rng_key)
+            (est_sum, current_x, current_state, current_rng_key), _ = jax.lax.scan(scan_body, init_carry, jnp.arange(self.ula_warmup_steps))
+            init_carry = (jnp.zeros_like(x, dtype=jnp.float32), current_x, current_state, current_rng_key)
+            (final_est_sum, final_x, final_dmcmc_state, final_rng_key), x_values = jax.lax.scan(scan_body, init_carry, jnp.arange(self.ula_count_steps))
+
+            return final_est_sum, final_x, final_dmcmc_state, final_rng_key
+
+        initial_carry = (jnp.zeros_like(x, dtype=jnp.float32), x, dmcmc_state, rng_key)
+        final_est_sum, final_x, final_dmcmc_state, final_rng_key = jax.lax.cond(
+            self.ula_warmup_steps == 0,
+            no_warmup_scan,
+            with_warmup_scan,
+            initial_carry
+        )
+
+        est_mean = final_est_sum / self.ula_count_steps
+        return est_mean, final_x, final_dmcmc_state
 
     def dmcmc_sampling_given_yt(self, rng_key, y, t, sigma, n_step, sample_ratio, model, model_param, x, dmcmc_state):
         model.get_value_and_grad = functools.partial(model.get_value_and_grad_sl, y=y, alpha=self.alpha, sigma=sigma, t=t)
@@ -262,8 +315,7 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
             key = keys[i]
             rng_dmcmc, key_noise= random.split(key)
             # get the estimation of  E[X|Y_t0]
-            n_step = self.ula_steps[i]
-            est_vals_mean, x, dmcmc_state = self.dmcmc_sampling_given_yt(rng_key=rng_dmcmc, y=y, t=self.epsilon, sigma=sigma, n_step=n_step, sample_ratio=self.config.sampler.ula_est_mean_ratio, model=model, model_param=model_param, x=x, dmcmc_state=dmcmc_state)
+            est_vals_mean, x, dmcmc_state = self.dmcmc_sampling_given_yt_init(rng_key=rng_dmcmc, y=y, t=self.epsilon, sigma=sigma, sample_ratio=self.config.sampler.ula_est_mean_ratio, model=model, model_param=model_param, x=x, dmcmc_state=dmcmc_state)
 
             grad_y = (self.alpha.alpha(self.epsilon) * est_vals_mean - y) / (jnp.square(sigma) * self.epsilon)
             noise = jax.random.normal(key_noise, shape=x.shape)

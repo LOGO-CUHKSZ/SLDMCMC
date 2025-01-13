@@ -43,8 +43,6 @@ flags.DEFINE_boolean('use_logarithmic_discretization', False, 'Whether to use lo
 # init_y_ratio
 flags.DEFINE_string('init_y_ratio', '.1', 'init_y_ratio for the sampler')
 flags.DEFINE_string('ula_steps', '100', 'MCMC steps ratio for the sampler')
-flags.DEFINE_string('ula_step_asc_ratio', '0.1', 'init_asc_ratio for the sampler')
-flags.DEFINE_string('ula_step_min', '4', 'ula_step_min for the sampler')
 flags.DEFINE_string('ula_est_mean_ratio', '0.9', 'MCMC sample ratio for the sampler')
 
 flags.DEFINE_string('K', '1024', 'MCMC steps ratio for the sampler')
@@ -144,8 +142,6 @@ def get_main_config():
 
     config.sampler.init_y_ratio = float(FLAGS.init_y_ratio)
     config.sampler.ula_steps = int(FLAGS.ula_steps)
-    config.sampler.ula_step_asc_ratio = float(FLAGS.ula_step_asc_ratio)
-    config.sampler.ula_step_min = int(FLAGS.ula_step_min)
     config.sampler.ula_est_mean_ratio = float(FLAGS.ula_est_mean_ratio)
 
 
@@ -166,7 +162,7 @@ def main(_):
   utils.setup_logging(config)
 
   if config.sampler.name == 'sl':
-    assert config.sampler.ula_steps * config.sampler.ula_step_min <= config.experiment.chain_length * config.sampler.init_y_ratio, 'ULA steps should be less than chain length * init_y_ratio'
+    assert config.sampler.ula_steps <= config.experiment.chain_length * config.sampler.init_y_ratio, 'ULA steps should be less than chain length * init_y_ratio'
     assert config.sampler.K * config.sampler.dmcmc_step_min <= config.experiment.chain_length * (1-config.sampler.init_y_ratio), 'DMCMC steps should be less than chain length * init_y_ratio'
     config.experiment.log_every_steps = 1
 

@@ -14,8 +14,6 @@ def get_config():
 
       init_y_ratio = 0.1,
       ula_steps = 10,
-      ula_step_asc_ratio = 0.1,
-      ula_step_min=4,
       ula_est_mean_ratio=0.9,
 
       K = 1024,

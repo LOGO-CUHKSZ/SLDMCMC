@@ -21,10 +21,9 @@ def create_sweep_yaml(args):
         },
          'parameters': {
             'epsilon': {
-                'distribution': 'q_uniform',
-                'min': 1e-2,
+                'distribution': 'uniform',
+                'min': 1e-4,
                 'max': 3e-1,
-                'q': 1e-2 
             },
             'epsilon_end': {
                 'distribution': 'uniform',
@@ -33,15 +32,12 @@ def create_sweep_yaml(args):
             },
 
             'init_y_ratio': {
-                'values': [.15, .2, .3, .4, .5]
+                'distribution': 'uniform',
+                'min': .1,
+                'max': .5,
             },
             'ula_steps': {
                 'values': [32, 64, 128, 256]
-            },
-            'ula_step_asc_ratio': {
-                'distribution': 'uniform',
-                'min': 1e-4,
-                'max': 1e-1,
             },
             'ula_est_mean_ratio': {
                 'distribution': 'uniform',
@@ -65,7 +61,9 @@ def create_sweep_yaml(args):
             },
 
             'sigma': {
-                'values': [1,3,5,7,10]
+                'distribution': 'uniform',
+                'min': 1,
+                'max': 10,
             },
             
             # fixed parameters
