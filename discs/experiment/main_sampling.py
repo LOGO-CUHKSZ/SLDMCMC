@@ -33,10 +33,9 @@ flags.DEFINE_string('cfg_str', None, 'Configuration string for the model')
 
 # sampler config especially for sl
 flags.DEFINE_string('algorithm_name', 'geometric_2_1', 'Algorithm name for the sampler')
-flags.DEFINE_string('epsilon', '1e-1', 'Epsilon value for the sampler')
+flags.DEFINE_string('epsilon', '1e-1', 'Epsilon value for the sampler ')
 flags.DEFINE_string('epsilon_end', '1e-2', 'Epsilon end value for the sampler')
 flags.DEFINE_boolean('use_snr_discretization', False, 'Whether to use SNR discretization')
-flags.DEFINE_boolean('use_exponential_integrator', True, 'Whether to use exponential integrator')
 flags.DEFINE_boolean('use_logarithmic_discretization', False, 'Whether to use logarithmic discretization')
 
 flags.DEFINE_string('K', '1024', 'MCMC steps ratio for the sampler')
@@ -46,9 +45,7 @@ flags.DEFINE_string('mcmc_sample_ratio', '0.5', 'MCMC sample ratio for the sampl
 
 
 flags.DEFINE_string('dmcmc_name', 'path_auxiliary', 'DMCMC name for the sampler')
-flags.DEFINE_string('sigma', '1.', 'Sigma value for the sampler')
-flags.DEFINE_string('mean_estimator', 'naive', 'Mean estimator for the sampler')
-flags.DEFINE_string('beta',' 0.1', 'Beta value for the sampler')
+flags.DEFINE_string('sigma', '10.', 'Sigma value for the sampler')
 
 
 def update_save_dir(config):
@@ -132,7 +129,6 @@ def get_main_config():
     config.sampler.epsilon = float(FLAGS.epsilon)
     config.sampler.epsilon_end = float(FLAGS.epsilon_end)
     config.sampler.use_snr_discretization = FLAGS.use_snr_discretization
-    config.sampler.use_exponential_integrator = FLAGS.use_exponential_integrator
     config.sampler.use_logarithmic_discretization = FLAGS.use_logarithmic_discretization
     
     config.sampler.min_mcmc_steps = int(FLAGS.min_mcmc_steps)
@@ -142,8 +138,6 @@ def get_main_config():
 
     config.sampler.dmcmc_name = FLAGS.dmcmc_name
     config.sampler.sigma = float(FLAGS.sigma)
-    config.sampler.mean_estimator = FLAGS.mean_estimator
-    config.sampler.beta = float(FLAGS.beta)
 
   return config
 

@@ -8,7 +8,6 @@ def get_config():
       epsilon=1e-1,
       epsilon_end=1e-2,
       use_snr_discretization=True,
-      use_exponential_integrator=True,
       use_logarithmic_discretization=False,
       T=100,
 
@@ -19,9 +18,5 @@ def get_config():
 
       dmcmc_name='path_auxiliary',
       sigma = 1.,
-      
-      mean_estimator='naive', # naive, exp 
-      beta=0.1,
-
   )
   return config_dict.ConfigDict(sampler_config)

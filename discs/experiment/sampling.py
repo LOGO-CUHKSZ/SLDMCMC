@@ -296,7 +296,6 @@ class Sampling_Experiment(Experiment):
           mapped_sample = get_mapped_samples(x, x0_ess)
           mapped_sample = jax.device_put(mapped_sample, jax.devices('cpu')[0])
           chain.append(mapped_sample)
-          # jax.debug.breakpoint()
   
     else:
       # burn in
@@ -363,9 +362,7 @@ class Sampling_Experiment(Experiment):
         mapped_sample = jax.device_put(mapped_sample, jax.devices('cpu')[0])
         chain.append(mapped_sample)
         x = true_new_x
-    # jax.debug.breakpoint()      
     chain = jnp.array(chain)
-    # jax.debug.breakpoint()
     if self.parallel:
       chain = jnp.array([chain])
       rng = jnp.array([rng])
@@ -637,6 +634,7 @@ class CO_Experiment(Experiment):
     fn_reshape = lambda x: jnp.reshape(x, bshape + x.shape[1:])
     if self.config_sampler.name.lower() == 'sl':
       chain_length = self.config_sampler.K
+      x = jnp.zeros_like(x)
     else:
       chain_length = self.config.chain_length
 

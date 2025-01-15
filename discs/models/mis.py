@@ -39,26 +39,6 @@ class MIS(comb_ebm.BinaryNodeCombEBM):
     _ = params
     x = x * params['mask']
     return jnp.sum(x, axis=1) #* self.scale_factor_obj
-  
-  # def evaluate(self, params, x):
-  #   x = x.astype(jnp.float32)
-  #   obj = self.objective(params, x)
-  #   penalty = self.penalty(params, x)
-  #   violation = penalty / self.penalty_coeff
-  #   min_vio_idx = jnp.argmin(violation)
-  #   min_vio = jnp.min(violation)
-  #   min_vio_obj = obj[min_vio_idx]
-
-  #   max_vio_idx = jnp.argmax(violation)
-  #   max_vio = jnp.max(violation)
-  #   max_vio_obj = obj[max_vio_idx]
-
-  #   res = obj-penalty
-  #   best_res_idx = jnp.argmax(res)
-  #   best_res_vio = violation[best_res_idx]
-  #   best_res_obj = obj[best_res_idx]
-  #   jax.debug.print('min_vio:{}, min_vio_obj:{}, max_vio:{}, max_vio_obj:{}, best_res_vio:{}, best_res_obj:{}, best_res:{}', min_vio, min_vio_obj, max_vio, max_vio_obj, best_res_vio, best_res_obj, res[best_res_idx])
-  #   return res
 
   def get_value_and_grad_sl(self, params, x, y, alpha, sigma, t):
     x = x.astype(jnp.float32)  # int tensor is not differentiable

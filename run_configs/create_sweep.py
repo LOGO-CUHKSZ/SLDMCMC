@@ -33,6 +33,9 @@ def create_sweep_yaml(args):
             'K': {
                 'values': [256, 512, 1024]
             },
+            'min_mcmc_steps': {
+                'values': [2, 4, 6, 8, 16, 32]
+            },
             'mcmc_step_decay_rate': {
                 'distribution': 'uniform',
                 'min': 1e-4,

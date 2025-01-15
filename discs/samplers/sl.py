@@ -12,13 +12,6 @@ import numpy as np
 import optax
 from copy import copy
 
-
-def compute_mean(xs, x, beta, step):
-    return (step * xs + x)/(step + 1)
-
-def compute_mean_exp(xs, x, step, beta):
-    return (beta * xs + (1 - beta) * x)/(1 - beta**(step + 1))
-
 def update_temperature(params, schedule, step):
     model_param = copy(params)
     model_param['temperature'] = schedule(step)
@@ -32,24 +25,20 @@ def get_mcmc_steps_schedule(
     decay_rate: float = 0.1,
 ) -> jnp.ndarray:
 
-    assert N >= N_min * K, "N must be greater than N_min * T"
-    
-    rate_factors = jnp.arange(K)/K
-    decay_multipliers = decay_rate ** rate_factors
-    
-    remaining_steps = N - N_min * K
-    init_value = remaining_steps / decay_multipliers.sum()
-    
-    schedule = N_min + init_value * decay_multipliers
-    
-    schedule_int = jnp.floor(schedule)
-    remainder = N - schedule_int.sum()
-    
-    indices = jnp.argsort(schedule - schedule_int)[-int(remainder):]
-    schedule_int = schedule_int.at[indices].add(1)
-    
+    if N >= N_min * K:
+        rate_factors = jnp.arange(K)/K
+        decay_multipliers = decay_rate ** rate_factors
+        remaining_steps = N - N_min * K
+        init_value = remaining_steps / decay_multipliers.sum()
+        schedule = N_min + init_value * decay_multipliers
+        schedule_int = jnp.floor(schedule)
+        remainder = N - schedule_int.sum()
+        indices = jnp.argsort(schedule - schedule_int)[-int(remainder):]
+        schedule_int = schedule_int.at[indices].add(1)
+    else:
+        schedule_int = jnp.ones(K) * (N // K)
+        schedule_int = schedule_int.at[:N % K].add(1)
     return jnp.asarray(schedule_int, dtype=jnp.int32)
-
 
 class StochasticLocalization(abstractsampler.AbstractSampler):
     """Stochastic Localization Sampler Class."""
@@ -98,15 +87,7 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
         general_config.sampler.update(samper_config)
         self.dmcmc_sampler = sampler_mod.build_sampler(general_config)
 
-        if config.sampler.mean_estimator == 'naive':
-            self.compute_mean = compute_mean
-        elif config.sampler.mean_estimator == 'exp':
-            self.compute_mean = compute_mean_exp
-        else:    
-            raise ValueError('Mean estimator {} not supported.'.format(config.sampler.mean_estimator))
-        self.beta = config.sampler.beta
-
-        # Define alpha
+         # Define alpha
         algorithm_name = config.sampler.algorithm_name
         if config.sampler.algorithm_name == 'classic':
             self.alpha = AlphaClassic()
@@ -138,7 +119,6 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
                                         split_in_middle=split_in_middle, log_start=log_start, log_end=log_end)
         
         self.mcmc_steps = get_mcmc_steps_schedule(config.sampler.K, config.experiment.chain_length, config.sampler.min_mcmc_steps, config.sampler.mcmc_step_decay_rate)
-        # jax.debug.breakpoint()
 
     def make_init_state(self, rng):
         """Init sampler state."""
@@ -149,21 +129,17 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
             state['last_mcmc_iterate'] = jnp.zeros((self.config.experiment.batch_size, *self.sample_shape))
         else:
             state['last_mcmc_iterate'] = jnp.zeros((self.config.experiment.batch_size// jax.local_device_count(), *self.sample_shape))
-        state['last_est_vals_mean'] = jnp.zeros_like(state['last_mcmc_iterate'])
-        state['initizalized'] = False
         state['sigma'] = self.config.sampler.sigma * jnp.ones(shape=(), dtype=jnp.float32)
         state['dmcmc_state'] = self.dmcmc_sampler.make_init_state(rng)
         return state
 
-    def update_sampler_state(self, sampler_state, dmcmc_state, last_mcmc_iterate, est_vals_mean):
+    def update_sampler_state(self, sampler_state, dmcmc_state, last_mcmc_iterate):
         """Update sampler state."""
         # Update logic, likely using superclass methods if needed
         sampler_state = super().update_sampler_state(sampler_state)
         sampler_state['sde_step'] = sampler_state['sde_step'] + 1
         sampler_state['dmcmc_state'] = dmcmc_state
         sampler_state['last_mcmc_iterate'] = last_mcmc_iterate
-        sampler_state['initizalized'] = True
-        sampler_state['last_est_vals_mean'] = est_vals_mean
         return sampler_state
 
     def step(self, model, rng, x, model_param, state, x_mask=None):
@@ -171,14 +147,7 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
         _ = x_mask  # Not used here by default
         k = state['sde_step']
         sigma = state['sigma']
-
-        # Initialize y: if k == 0, need special initialization, else copy x
-        def init(_):
-            y = jnp.zeros_like(x,dtype=jnp.float32) #self.alpha.alpha(self.ts[k])/2 * jnp.ones_like(x)
-            return y
-        def init(_):
-            return jnp.asarray(x, dtype=jnp.float32)
-        y = lax.cond(jnp.logical_not(state['initizalized']), init, init, None)
+        y = jnp.asarray(x, dtype=jnp.float32)
         dmcmc_state = state['dmcmc_state']
         x0 = state['last_mcmc_iterate']
         rng, subkey_dmcmc_sampling, subkey_sde_int = random.split(rng, 3)        
@@ -205,7 +174,7 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
                     x_mask=temp_model_param.get('mask', None),
                 )
                 new_x = jnp.asarray(new_x, dtype=jnp.float32)
-                est_vals_mean = self.compute_mean(est_vals_mean, new_x, self.beta, i)
+                est_vals_mean = (i * est_vals_mean + new_x)/(i + 1)
                 return (est_vals_mean, new_x, state, rng_key)
             
             carry = jax.lax.fori_loop(0, warmup_steps, dmcmc_step, carry)
@@ -220,25 +189,12 @@ class StochasticLocalization(abstractsampler.AbstractSampler):
 
         # SDE Integration
         delta = self.ts[k + 1] - self.ts[k]
-
-        def exponential_integrator_case(_):
-            y_k_p_1 = y + (self.alpha.alpha(self.ts[k + 1]) - self.alpha.alpha(self.ts[k])) * est_vals_mean
-            new_y = y_k_p_1 + sigma * jnp.sqrt(delta) * random.normal(subkey_sde_int, shape=y.shape)
-            return new_y
-
-        def euler_maruyama_case(_):
-            y_k_p_1 = y + delta * self.alpha.alpha_dot(self.ts[k]) * est_vals_mean
-            new_y = y_k_p_1 + sigma * jnp.sqrt(delta) * random.normal(subkey_sde_int, shape=y.shape)
-            return new_y
-
-        y = lax.cond(self.config.sampler.use_exponential_integrator, 
-                     lambda _: exponential_integrator_case(_),
-                     lambda _: euler_maruyama_case(_), operand=None)
+        y_k_p_1 = y + (self.alpha.alpha(self.ts[k + 1]) - self.alpha.alpha(self.ts[k])) * est_vals_mean
+        y = y_k_p_1 + sigma * jnp.sqrt(delta) * random.normal(subkey_sde_int, shape=y.shape)
                      
         # Update the state
-        new_state = self.update_sampler_state(state, dmcmc_state, last_mcmc_iterate, est_vals_mean)
+        new_state = self.update_sampler_state(state, dmcmc_state, last_mcmc_iterate)
         return y, new_state, est_vals_mean
-        # return y, model.map_soln(y/self.alpha.alpha(self.ts[k + 1])), new_state, est_vals_mean
 
 def build_sampler(config):
     return StochasticLocalization(config)
