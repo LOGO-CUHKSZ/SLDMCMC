@@ -19,6 +19,8 @@ _RUN_LOCAL = flags.DEFINE_boolean('run_local', False, 'if runnng local')
 
 # experiment config
 flags.DEFINE_boolean('use_wandb', False, 'Whether to use wandb for logging')
+flags.DEFINE_boolean('set_wandb_name', False, 'Whether to set wandb name')
+
 flags.DEFINE_string('batch_size', None, 'Batch size for the experiment')
 flags.DEFINE_string('chain_length', None, 'Chain length for the experiment')
 flags.DEFINE_string('init_temperature', None, 'Initial temperature for the experiment')
@@ -111,6 +113,7 @@ def get_main_config():
 
   # update params w.r.t. the flags
   config.experiment.use_wandb = FLAGS.use_wandb
+  config.experiment.set_wandb_name = FLAGS.set_wandb_name
   if FLAGS.batch_size is not None:
     config.experiment.batch_size = int(FLAGS.batch_size)
   if FLAGS.chain_length is not None:
@@ -151,8 +154,23 @@ def main(_):
     config.experiment.log_every_steps = 1
 
   if config.experiment.get('use_wandb', False):
-    wandb.init(project=config.get('wandb_project', 'sldmcmc'), config=config)
-    wandb.config.update({"model_name": config.model.name, "sampler_name": config.sampler.name, "cfg":config.model.cfg_str})
+      wandb_init_args = {
+          'project': config.get('wandb_project', 'sldmcmc'),
+          'config': config
+      }
+      
+      if FLAGS.set_wandb_name:
+          run_name = f"Baseline_{config.sampler.name}_{config.model.name}_{config.model.graph_type}_{config.model.cfg_str}"
+          wandb_init_args['name'] = run_name
+      
+      wandb.init(**wandb_init_args)
+      
+      wandb.config.update({
+          "sampler_name": config.sampler.name,
+          "model_name": config.model.name,
+          "graph_type": config.model.graph_type,
+          "cfg": config.model.cfg_str
+      })
 
 
   # model

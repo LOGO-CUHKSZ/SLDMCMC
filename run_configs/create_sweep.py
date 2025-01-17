@@ -21,12 +21,12 @@ def create_sweep_yaml(args):
         },
          'parameters': {
             'epsilon': {
-                'distribution': 'uniform',
+                'distribution': 'log_uniform',
                 'min': 1e-4,
                 'max': 1e-1
             },
             'epsilon_end': {
-                'distribution': 'uniform',
+                'distribution': 'log_uniform',
                 'min': 1e-4,
                 'max': 1e-1
             },
@@ -37,19 +37,18 @@ def create_sweep_yaml(args):
                 'values': [2, 4, 6, 8, 16, 32]
             },
             'mcmc_step_decay_rate': {
-                'distribution': 'uniform',
+                'distribution': 'log_uniform',
                 'min': 1e-4,
                 'max': 1e-1,
             },
             'mcmc_sample_ratio': {
-                'distribution': 'uniform',
+                'distribution': 'q_uniform',
                 'min': 0.1,
                 'max': 1,
-            },
+                'q': 0.1
+            }
             'sigma': {
-                'distribution': 'uniform',
-                'min': 1e-1,
-                'max': 10
+                'values': [1, 2, 4, 6, 8, 10, 15, 20]
             },
             
             # fixed parameters
