@@ -51,6 +51,13 @@ class RandomWalkSampler(abstractsampler.AbstractSampler):
 
 class RWSampler(RandomWalkSampler):
 
+  def make_init_state(self, rng):
+    """Returns expected number of flips(hamming distance) and the number ."""
+    state = super().make_init_state(rng)
+    state['radius'] = jnp.ones(shape=(), dtype=jnp.float32)
+    state['acceptance_rate'] = jnp.zeros(shape=(), dtype=jnp.float32)
+    return state
+
   def select_sample(
       self, rng, log_acc, current_sample, new_sample, sampler_state
   ):
