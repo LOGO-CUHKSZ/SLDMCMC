@@ -20,6 +20,8 @@ _RUN_LOCAL = flags.DEFINE_boolean('run_local', False, 'if runnng local')
 # experiment config
 flags.DEFINE_boolean('use_wandb', False, 'Whether to use wandb for logging')
 flags.DEFINE_boolean('set_wandb_name', False, 'Whether to set wandb name')
+flags.DEFINE_string('wandb_des', None, 'Whether to use wandb description')
+
 
 flags.DEFINE_string('batch_size', None, 'Batch size for the experiment')
 flags.DEFINE_string('chain_length', None, 'Chain length for the experiment')
@@ -114,6 +116,7 @@ def get_main_config():
   # update params w.r.t. the flags
   config.experiment.use_wandb = FLAGS.use_wandb
   config.experiment.set_wandb_name = FLAGS.set_wandb_name
+  config.experiment.wandb_des = FLAGS.wandb_des
   if FLAGS.batch_size is not None:
     config.experiment.batch_size = int(FLAGS.batch_size)
   if FLAGS.chain_length is not None:
@@ -160,7 +163,7 @@ def main(_):
       }
       
       if FLAGS.set_wandb_name:
-          run_name = f"Baseline_{config.sampler.name}_{config.model.name}_{config.model.graph_type}_{config.model.cfg_str}"
+          run_name = f"Baseline_{config.sampler.name}_{config.model.name}_{config.model.graph_type}_{config.model.cfg_str}_desc-{config.experiment.wandb_des}"
           wandb_init_args['name'] = run_name
       
       wandb.init(**wandb_init_args)
