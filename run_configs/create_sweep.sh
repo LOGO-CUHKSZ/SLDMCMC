@@ -1,7 +1,9 @@
 #!/bin/bash
 
 # Define DMCMC methods
-dmcmc_methods=("path_auxiliary" "dlmc" "gwg" "dmala" "randomwalk")
+# dmcmc_methods=("path_auxiliary" "dlmc" "gwg" "dmala" "randomwalk")
+dmcmc_methods=("gibbs" "blockgibbs" "gwg")
+
 
 # Create sweeps for maxclique
 echo "Creating sweeps for maxclique..."
@@ -41,12 +43,12 @@ for dmcmc in "${dmcmc_methods[@]}"; do
     python run_configs/create_sweep.py --model "mis" --graph_type "satlib" --dmcmc_name "$dmcmc"
 done
 
-# Create sweeps for mis with ertest graphs
-echo "Creating sweeps for mis with ertest graphs..."
-for cfg_str in "r-10k"; do
-    for dmcmc in "${dmcmc_methods[@]}"; do
-        python run_configs/create_sweep.py --model "mis" --graph_type "ertest" --cfg_str "$cfg_str" --dmcmc_name "$dmcmc"
-    done
-done
+# # Create sweeps for mis with ertest graphs
+# echo "Creating sweeps for mis with ertest graphs..."
+# for cfg_str in "r-10k"; do
+#     for dmcmc in "${dmcmc_methods[@]}"; do
+#         python run_configs/create_sweep.py --model "mis" --graph_type "ertest" --cfg_str "$cfg_str" --dmcmc_name "$dmcmc"
+#     done
+# done
 
 echo "All sweep configurations have been created!"
