@@ -120,7 +120,7 @@ class Saver:
 
   def save_co_resuts(self, trajectory, best_ratio, running_time, best_samples):
     results = {}
-    results['trajectory'] = np.array(trajectory)
+    results['trajectory'] = trajectory
     results['best_ratio'] = np.array(best_ratio)
     results['running_time'] = running_time
     results['best_ratio_mean'] = np.mean(np.array(best_ratio))

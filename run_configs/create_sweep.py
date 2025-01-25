@@ -11,7 +11,7 @@ def create_sweep_yaml(args):
 
 
     sweep_config = {
-        'name': f'{args.model}_{args.graph_type}_{args.cfg_str}_{args.dmcmc_name}',
+        'name': f'{args.model}_{args.graph_type}_{args.cfg_str}_{args.dmcmc_name}_chainlength_{args.chain_length}',
         'project': 'sldmcmc',
         'program': 'discs/experiment/main_sampling.py',
         'method': 'bayes',
@@ -76,6 +76,9 @@ def create_sweep_yaml(args):
             },
             'cfg_str': {
                 'value': args.cfg_str if args.cfg_str else ""
+            },
+            'chain_length': {
+                'value': args.chain_length
             }
         }
     }
@@ -84,18 +87,18 @@ def create_sweep_yaml(args):
     if not os.path.exists(base_dir):
         os.makedirs(base_dir)
     if args.graph_type is None:
-        output_file = os.path.join(base_dir, 'sweep.yaml')
+        output_file = os.path.join(base_dir, f'sweep_chainlen-{args.chain_length}.yaml')
     else:
         graph_type_dir = os.path.join(base_dir, args.graph_type)
         if not os.path.exists(graph_type_dir):
             os.makedirs(graph_type_dir)
         if args.cfg_str is None:
-            output_file = os.path.join(graph_type_dir, 'sweep.yaml')
+            output_file = os.path.join(graph_type_dir, f'sweep_chainlen-{args.chain_length}.yaml')
         else:
             cfg_dir = os.path.join(graph_type_dir, args.cfg_str)
             if not os.path.exists(cfg_dir):
                 os.makedirs(cfg_dir)
-            output_file = os.path.join(cfg_dir, 'sweep.yaml')
+            output_file = os.path.join(cfg_dir, f'sweep_chainlen-{args.chain_length}.yaml')
     with open(output_file, 'w') as file:
         yaml.dump(sweep_config, file, default_flow_style=False)
 
@@ -105,6 +108,7 @@ if __name__ == "__main__":
     parser.add_argument('--graph_type', type=str, default=None, help='graph type name')
     parser.add_argument('--dmcmc_name', type=str, default='path_auxiliary', help='dmcmc name')
     parser.add_argument('--cfg_str', type=str, default=None, help='Configuration string')
+    parser.add_argument('--chain_length', type=int, default=10000)
 
     args = parser.parse_args()
     create_sweep_yaml(args)

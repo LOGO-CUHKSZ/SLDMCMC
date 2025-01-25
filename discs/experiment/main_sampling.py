@@ -21,6 +21,7 @@ _RUN_LOCAL = flags.DEFINE_boolean('run_local', False, 'if runnng local')
 flags.DEFINE_boolean('use_wandb', False, 'Whether to use wandb for logging')
 flags.DEFINE_boolean('set_wandb_name', False, 'Whether to set wandb name')
 flags.DEFINE_string('wandb_des', None, 'Whether to use wandb description')
+flags.DEFINE_string('exp_des', None, 'description for the experiment')
 
 
 flags.DEFINE_string('batch_size', None, 'Batch size for the experiment')
@@ -73,7 +74,10 @@ def update_save_dir(config):
     else:
       save_root = './results/' + model_save_folder + '/' + sampler_save_folder
     time_stamp = datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
-    save_root = save_root + '/' + time_stamp
+    if config.experiment.exp_des is not None:
+      save_root = save_root + '/' + config.experiment.exp_des
+    else:
+      save_root = save_root + '/' + time_stamp
     config.experiment.save_root = save_root
 
 
@@ -117,6 +121,7 @@ def get_main_config():
   config.experiment.use_wandb = FLAGS.use_wandb
   config.experiment.set_wandb_name = FLAGS.set_wandb_name
   config.experiment.wandb_des = FLAGS.wandb_des
+  config.experiment.exp_des = FLAGS.exp_des
   if FLAGS.batch_size is not None:
     config.experiment.batch_size = int(FLAGS.batch_size)
   if FLAGS.chain_length is not None:

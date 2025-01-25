@@ -24,7 +24,7 @@ class Experiment:
     self.parallel = False
     self.sample_idx = None
     self.logger=None
-    self.num_saved_samples = config.get('nun_saved_samples', 4)
+    self.num_saved_samples = min([self.config.get('num_saved_samples', 4), self.config.batch_size])
     if jax.local_device_count() != 1 and self.config.run_parallel:
       self.parallel = True
     if config.experiment.get('use_wandb', False):
@@ -260,108 +260,83 @@ class Sampling_Experiment(Experiment):
         shape=(self.num_saved_samples,),
         replace=False,
     )
-
-    # MCMC style sampling procedure
-    if self.config_sampler.name.lower() == 'sl_restart':
-        init_state = copy.copy(state)
-        # add a restart loop; sde steps (chain length) can be dynamically adjusted
-        for restart in tqdm.tqdm(range(self.config_sampler.num_restarts)):
-          # need reinitialize the sample and sampler state
-          state = init_state
-          for step in tqdm.tqdm(range(1, 1 + self.config.chain_length)):
-            rng = jax.random.fold_in(rng, step+restart*self.config.chain_length)
-            step_rng = fn_reshape(jax.random.split(rng, math.prod(bshape)))
-            start = time.time()
-            new_x, post_e, state, acc = stp_burnin(
-                rng=step_rng,
-                x=x,
-                model_param=params,
-                state=state,
-            )
-            running_time += time.time() - start
-            if self.config.get_additional_metrics:
-              # avg over all models
-              acc = jnp.mean(acc)
-              acc_ratios.append(acc)
-              # hop avg over batch size and num models
-              hops.append(get_hop(x, new_x))
-            x = new_x
-          # only the last sample is legal for sl
-          x = post_e
-          if (
-              self.config.save_samples or self.config.get_estimation_error
-          ):
-            chains = x.reshape(self.config.batch_size, -1)
-            samples.append(chains[selected_chains])
-          mapped_sample = get_mapped_samples(x, x0_ess)
-          mapped_sample = jax.device_put(mapped_sample, jax.devices('cpu')[0])
-          chain.append(mapped_sample)
-  
+    if self.config_sampler.name.lower() == 'sl':
+      chain_length = self.config_sampler.K
+      x = jnp.zeros_like(x)
     else:
-      # burn in
-      burn_in_length = int(self.config.chain_length * self.config.ess_ratio) + 1
-      for step in tqdm.tqdm(range(1, burn_in_length)):
-        rng = jax.random.fold_in(rng, step)
-        step_rng = fn_reshape(jax.random.split(rng, math.prod(bshape)))
+      chain_length = self.config.chain_length
 
-        new_x, state, acc = stp_burnin(
-            rng=step_rng,
-            x=x,
-            model_param=params,
-            state=state,
-        )
-      if self.config_sampler.name.lower() == 'sl':
-        true_new_x, new_x = new_x
-      else:
-        true_new_x = new_x
+    # burn in
+    burn_in_length = int(chain_length * self.config.ess_ratio) + 1
+    for step in tqdm.tqdm(range(1, burn_in_length)):
+      rng = jax.random.fold_in(rng, step)
+      step_rng = fn_reshape(jax.random.split(rng, math.prod(bshape)))
+      new_x, state, acc = stp_burnin(
+          rng=step_rng,
+          x=x,
+          model_param=params,
+          state=state,
+      )
 
-        if (
-            self.config.save_samples or self.config.get_estimation_error
-        ) and step % self.config.save_every_steps == 0:
-          chains = new_x.reshape(self.config.batch_size, -1)
-          samples.append(chains[selected_chains])
+      if (
+          self.config.save_samples or self.config.get_estimation_error
+      ) and step % self.config.save_every_steps == 0:
+        if self.config_sampler.name.lower() == 'sl':
+          true_new_x = acc
+        else:
+          true_new_x = new_x
+        chains = true_new_x.reshape(self.config.batch_size, -1)
+        samples.append(chains[selected_chains])
 
-        if self.config.get_additional_metrics and self.config_sampler.name.lower() != 'sl':
-          # avg over all models
-          acc = jnp.mean(acc)
-          acc_ratios.append(acc)
-          # hop avg over batch size and num models
-          hops.append(get_hop(x, new_x))
-        x = true_new_x
+      if self.config.get_additional_metrics:
+        # avg over all models
+        acc = jnp.mean(acc)
+        acc_ratios.append(acc)
+        # hop avg over batch size and num models
+        hops.append(get_hop(x, new_x))
+      x = new_x
 
-      for step in tqdm.tqdm(range(burn_in_length, 1 + self.config.chain_length)):
-        rng = jax.random.fold_in(rng, step)
-        step_rng = fn_reshape(jax.random.split(rng, math.prod(bshape)))
-        start = time.time()
-        new_x, state, acc = stp_mixing(
-            rng=step_rng,
-            x=x,
-            model_param=params,
-            state=state,
-        )
-      if self.config_sampler.name.lower() == 'sl':
-        true_new_x, new_x = new_x
-      else:
-        true_new_x = new_x    
+    for step in tqdm.tqdm(range(burn_in_length, 1 + chain_length)):
+      rng = jax.random.fold_in(rng, step)
+      step_rng = fn_reshape(jax.random.split(rng, math.prod(bshape)))
+      start = time.time()
+      new_x, state, acc = stp_mixing(
+          rng=step_rng,
+          x=x,
+          model_param=params,
+          state=state,
+      )
+      running_time += time.time() - start
 
-        running_time += time.time() - start
+      if (
+          self.config.save_samples or self.config.get_estimation_error
+      ) and step % self.config.save_every_steps == 0:
+        if self.config_sampler.name.lower() == 'sl':
+          true_new_x = acc
+        else:
+          true_new_x = new_x
+        chains = true_new_x.reshape(self.config.batch_size, -1)
+        samples.append(chains[selected_chains])
 
-        if (
-            self.config.save_samples or self.config.get_estimation_error
-        ) and step % self.config.save_every_steps == 0:
-          chains = new_x.reshape(self.config.batch_size, -1)
-          samples.append(chains[selected_chains])
+      if self.config.get_additional_metrics:
+        # avg over all models
+        acc = jnp.mean(acc)
+        acc_ratios.append(acc)
+        # hop avg over batch size and num models
+        hops.append(get_hop(x, new_x))
+      mapped_sample = get_mapped_samples(new_x, x0_ess)
+      mapped_sample = jax.device_put(mapped_sample, jax.devices('cpu')[0])
+      chain.append(mapped_sample)
+      x = new_x
 
-        if self.config.get_additional_metrics:
-          # avg over all models
-          acc = jnp.mean(acc)
-          acc_ratios.append(acc)
-          # hop avg over batch size and num models
-          hops.append(get_hop(x, new_x))
-        mapped_sample = get_mapped_samples(new_x, x0_ess)
-        mapped_sample = jax.device_put(mapped_sample, jax.devices('cpu')[0])
-        chain.append(mapped_sample)
-        x = true_new_x
+    # record the last sample
+    if self.config_sampler.name.lower() == 'sl':
+      true_new_x = acc
+    else:
+      true_new_x = new_x
+    chains = true_new_x.reshape(self.config.batch_size, -1)
+    samples.append(chains[selected_chains])
+
     chain = jnp.array(chain)
     if self.parallel:
       chain = jnp.array([chain])
@@ -374,6 +349,7 @@ class Sampling_Experiment(Experiment):
     saver.save_results(acc_ratios, hops, metrics, running_time)
     if self.config.save_samples:
       saver.dump_samples(samples, visualize=False)
+      saver.dump_params(params)
     # if self.config.save_samples or self.config.get_estimation_error:
     #   if self.config.save_samples and self.config_model.name in [
     #       'rbm',
@@ -638,6 +614,8 @@ class CO_Experiment(Experiment):
     else:
       chain_length = self.config.chain_length
 
+    traj_info ={'time':[], 'best_ratio':[], 'ratio':[]}
+
     burn_in_length = int(chain_length * self.config.ess_ratio) + 1
     for step in tqdm.tqdm(range(1, burn_in_length)):
       cur_temp = t_schedule(step)
@@ -654,6 +632,7 @@ class CO_Experiment(Experiment):
       )
       running_time += time.time() - start
       if step % self.config.log_every_steps == 0:
+        traj_info['time'].append(running_time)
         if self.config_sampler.name.lower() == 'sl':
           eval_val = obj_fn(samples=acc, params=params)
         else:
@@ -666,11 +645,13 @@ class CO_Experiment(Experiment):
 
         br = np.array(best_ratio[sample_mask])
         br = jax.device_put(br, jax.devices('cpu')[0])
+        traj_info['best_ratio'].append(br)
+        traj_info['ratio'].append(jax.device_put(best_ratio, jax.devices('cpu')[0]))
         if self.logger:
           self.logger.log({'ratio': jax.device_put(ratio, jax.devices('cpu')[0]).mean(), 'running time': running_time})
           self.logger.log({'best ratio': br.mean(), 'running time': running_time})
-        else:
-          print('best ratio:', br.mean(), 'ratio:', jax.device_put(ratio, jax.devices('cpu')[0]).mean(), 'running time:', running_time)
+        # else:
+        #   print('best ratio:', br.mean(), 'ratio:', jax.device_put(ratio, jax.devices('cpu')[0]).mean(), 'running time:', running_time)
 
         chain.append(br)
 
@@ -712,6 +693,7 @@ class CO_Experiment(Experiment):
       )
       running_time += time.time() - start
       if step % self.config.log_every_steps == 0:
+        traj_info['time'].append(running_time)
         if self.config_sampler.name.lower() == 'sl':
           eval_val = obj_fn(samples=acc, params=params)
         else:
@@ -724,12 +706,14 @@ class CO_Experiment(Experiment):
 
         br = np.array(best_ratio[sample_mask])
         br = jax.device_put(br, jax.devices('cpu')[0])
+        traj_info['best_ratio'].append(br)
+        traj_info['ratio'].append(jax.device_put(best_ratio, jax.devices('cpu')[0]))
         
         if self.logger:
           self.logger.log({'ratio': jax.device_put(ratio, jax.devices('cpu')[0]).mean(), 'running time': running_time})
           self.logger.log({'best ratio': br.mean(), 'running time': running_time})
-        else:
-          print('best ratio:', br.mean(), 'ratio:', jax.device_put(ratio, jax.devices('cpu')[0]).mean(), 'running time:', running_time)
+        # else:
+        #   print('best ratio:', br.mean(), 'ratio:', jax.device_put(ratio, jax.devices('cpu')[0]).mean(), 'running time:', running_time)
 
         chain.append(br)
 
@@ -760,7 +744,7 @@ class CO_Experiment(Experiment):
     if not (self.config.save_samples or self.config_model.name == 'normcut'):
       best_samples = []
     saver.save_co_resuts(
-        chain, best_ratio[sample_mask], running_time, best_samples
+        traj_info, best_ratio[sample_mask], running_time, best_samples
     )
     saver.save_results(acc_ratios, hops, None, running_time)
     if self.logger:

@@ -8,23 +8,11 @@ def find_sweep_files(base_path: str,
                     dmcmc_name: Optional[str] = None,
                     model: Optional[str] = None,
                     graph_type: Optional[str] = None,
-                    cfg_str: Optional[str] = None) -> List[str]:
-    """
-    递归查找指定路径下的sweep.yaml文件
-    
-    Args:
-        base_path: 基础路径
-        dmcmc_name: DMCMC名称
-        model: 模型名称
-        graph_type: 图类型
-        cfg_str: 配置字符串
-    
-    Returns:
-        List[str]: 找到的sweep.yaml文件的完整路径列表
-    """
+                    cfg_str: Optional[str] = None,
+                    chain_length: Optional[int]=None) -> List[str]:
+
     sweep_files = []
     
-    # 构建目录路径
     path_components = []
     if dmcmc_name:
         path_components.append(dmcmc_name)
@@ -37,27 +25,19 @@ def find_sweep_files(base_path: str,
     
     search_path = os.path.join(base_path, *path_components) if path_components else base_path
     
-    # 如果指定了完整路径，直接检查sweep.yaml是否存在
     if all([dmcmc_name, model, graph_type, cfg_str]):
-        sweep_file = os.path.join(search_path, "sweep.yaml")
+        sweep_file = os.path.join(search_path, f"sweep_chainlen-{chain_length}.yaml")
         if os.path.exists(sweep_file):
             sweep_files.append(sweep_file)
         return sweep_files
     
-    # 否则递归搜索
     for root, dirs, files in os.walk(search_path):
-        if "sweep.yaml" in files:
-            sweep_files.append(os.path.join(root, "sweep.yaml"))
+        if f"sweep_chainlen-{chain_length}.yaml" in files:
+            sweep_files.append(os.path.join(root, f"sweep_chainlen-{chain_length}.yaml"))
     
     return sorted(sweep_files)
 
 def execute_wandb_sweep(sweep_file: str) -> None:
-    """
-    执行wandb sweep命令
-    
-    Args:
-        sweep_file: sweep.yaml文件的完整路径
-    """
     try:
         cmd = ["wandb", "sweep", sweep_file]
         print(f"Executing: {' '.join(cmd)}")
@@ -71,6 +51,7 @@ def execute_wandb_sweep(sweep_file: str) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Execute wandb sweep for specified configurations")
     parser.add_argument("--dmcmc_name", type=str, help="DMCMC name")
+    parser.add_argument("--chain_length", type=int, help="MCMC chain length")
     parser.add_argument("--model", type=str, help="Model name")
     parser.add_argument("--graph_type", type=str, help="Graph type")
     parser.add_argument("--cfg_str", type=str, help="Configuration string")
@@ -85,7 +66,8 @@ if __name__ == "__main__":
         args.dmcmc_name,
         args.model,
         args.graph_type,
-        args.cfg_str
+        args.cfg_str,
+        args.chain_length
     )
 
     if not sweep_files:

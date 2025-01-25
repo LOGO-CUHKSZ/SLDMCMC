@@ -2,14 +2,14 @@
 
 # Define DMCMC methods
 # dmcmc_methods=("path_auxiliary" "dlmc" "gwg" "dmala" "randomwalk")
-dmcmc_methods=("gibbs" "blockgibbs" "gwg")
-
+dmcmc_methods=("path_auxiliary" "dmala" "gwg")
+chain_length=10000
 
 # Create sweeps for maxclique
 echo "Creating sweeps for maxclique..."
-for graph_type in "rb"; do
+for graph_type in "rb" "twitter"; do
     for dmcmc in "${dmcmc_methods[@]}"; do
-        python run_configs/create_sweep.py --model "maxclique" --graph_type "$graph_type" --dmcmc_name "$dmcmc"
+        python run_configs/create_sweep.py --model "maxclique" --graph_type "$graph_type" --dmcmc_name "$dmcmc" --chain_length "$chain_length"
     done
 done
 
@@ -17,7 +17,7 @@ done
 echo "Creating sweeps for maxcut with ba graphs..."
 for cfg_str in "r-ba-4-n-1024-1100" "r-ba-4-n-512-600" "r-ba-4-n-256-300"; do
     for dmcmc in "${dmcmc_methods[@]}"; do
-        python run_configs/create_sweep.py --model "maxcut" --graph_type "ba" --cfg_str "$cfg_str" --dmcmc_name "$dmcmc"
+        python run_configs/create_sweep.py --model "maxcut" --graph_type "ba" --cfg_str "$cfg_str" --dmcmc_name "$dmcmc" --chain_length "$chain_length"
     done
 done
 
@@ -25,22 +25,28 @@ done
 echo "Creating sweeps for maxcut with er graphs..."
 for cfg_str in "r-er-0.15-n-1024-1100" "r-er-0.15-n-512-600" "r-er-0.15-n-256-300"; do
     for dmcmc in "${dmcmc_methods[@]}"; do
-        python run_configs/create_sweep.py --model "maxcut" --graph_type "er" --cfg_str "$cfg_str" --dmcmc_name "$dmcmc"
+        python run_configs/create_sweep.py --model "maxcut" --graph_type "er" --cfg_str "$cfg_str" --dmcmc_name "$dmcmc" --chain_length "$chain_length"
     done
+done
+
+# Create sweeps for maxcut with optsicom graphs
+echo "Creating sweeps for maxcut with optsicom graphs..."
+for dmcmc in "${dmcmc_methods[@]}"; do
+    python run_configs/create_sweep.py --model "maxcut" --graph_type "optsicom" --cfg_str "r-b" --dmcmc_name "$dmcmc" --chain_length "$chain_length"
 done
 
 # Create sweeps for mis with er_density graphs
 echo "Creating sweeps for mis with er_density graphs..."
 for cfg_str in "r-0.05" "r-0.10" "r-0.20" "r-0.25"; do
     for dmcmc in "${dmcmc_methods[@]}"; do
-        python run_configs/create_sweep.py --model "mis" --graph_type "er_density" --cfg_str "$cfg_str" --dmcmc_name "$dmcmc"
+        python run_configs/create_sweep.py --model "mis" --graph_type "er_density" --cfg_str "$cfg_str" --dmcmc_name "$dmcmc" --chain_length "$chain_length"
     done
 done
 
 # Create sweeps for mis with satlib graphs
 echo "Creating sweeps for mis with satlib graphs..."
 for dmcmc in "${dmcmc_methods[@]}"; do
-    python run_configs/create_sweep.py --model "mis" --graph_type "satlib" --dmcmc_name "$dmcmc"
+    python run_configs/create_sweep.py --model "mis" --graph_type "satlib" --dmcmc_name "$dmcmc" --chain_length "$chain_length"
 done
 
 # # Create sweeps for mis with ertest graphs

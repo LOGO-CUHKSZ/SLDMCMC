@@ -1,0 +1,339 @@
+dmala:
+  maxcut-ba-r-ba-4-n-1024-1100:
+    K: 512
+    epsilon: 0.0185804572311959
+    epsilon_end: 0.0064384937334142
+    mcmc_sample_ratio: 1
+    mcmc_step_decay_rate: 0.00178559140486538
+    min_mcmc_steps: 2
+    sigma: 20
+  maxcut-ba-r-ba-4-n-256-300:
+    K: 1024
+    epsilon: 0.000277285189817126
+    epsilon_end: 0.0111949226322998
+    mcmc_sample_ratio: 0.5
+    mcmc_step_decay_rate: 0.00236211572621557
+    min_mcmc_steps: 8
+    sigma: 20
+  maxcut-ba-r-ba-4-n-512-600:
+    K: 512
+    epsilon: 0.000182236084448933
+    epsilon_end: 0.00961932672086297
+    mcmc_sample_ratio: 0.6
+    mcmc_step_decay_rate: 0.000105657987748841
+    min_mcmc_steps: 2
+    sigma: 20
+  maxcut-er-r-er-0.15-n-1024-1100:
+    K: 256
+    epsilon: 0.0907656934500266
+    epsilon_end: 0.00921168895332022
+    mcmc_sample_ratio: 0.9
+    mcmc_step_decay_rate: 0.000214341377655355
+    min_mcmc_steps: 4
+    sigma: 10
+  maxcut-er-r-er-0.15-n-256-300:
+    K: 1024
+    epsilon: 0.00119644669796866
+    epsilon_end: 0.000743809343576297
+    mcmc_sample_ratio: 0.6
+    mcmc_step_decay_rate: 0.000689499771938036
+    min_mcmc_steps: 2
+    sigma: 20
+  maxcut-er-r-er-0.15-n-512-600:
+    K: 1024
+    epsilon: 0.00107234645383909
+    epsilon_end: 0.00175658039566019
+    mcmc_sample_ratio: 0.6
+    mcmc_step_decay_rate: 0.00354853695675099
+    min_mcmc_steps: 4
+    sigma: 20
+  mis-er_density-r-0.05:
+    K: 512
+    epsilon: 0.000132262388736243
+    epsilon_end: 0.00220250355785492
+    mcmc_sample_ratio: 0.5
+    mcmc_step_decay_rate: 0.00175302402029935
+    min_mcmc_steps: 6
+    sigma: 15
+  mis-er_density-r-0.10:
+    K: 1024
+    epsilon: 0.0069466267522168
+    epsilon_end: 0.0749859710960417
+    mcmc_sample_ratio: 0.9
+    mcmc_step_decay_rate: 0.0055194927129258
+    min_mcmc_steps: 2
+    sigma: 15
+  mis-er_density-r-0.20:
+    K: 512
+    epsilon: 0.00157436801239437
+    epsilon_end: 0.000100056223299929
+    mcmc_sample_ratio: 0.4
+    mcmc_step_decay_rate: 0.000445583168846941
+    min_mcmc_steps: 16
+    sigma: 6
+  mis-er_density-r-0.25:
+    K: 1024
+    epsilon: 0.00778731918073966
+    epsilon_end: 0.037458314306886
+    mcmc_sample_ratio: 0.5
+    mcmc_step_decay_rate: 0.001321820780530405
+    min_mcmc_steps: 16
+    sigma: 10
+  mis-satlib:
+    K: 512
+    epsilon: 0.000394173955089678
+    epsilon_end: 0.0025405068547467
+    mcmc_sample_ratio: 0.2
+    mcmc_step_decay_rate: 0.0352220080695441
+    min_mcmc_steps: 32
+    sigma: 10
+  maxcut-optsicom:
+    K: 256
+    epsilon: 0.0959935380329911
+    epsilon_end: 0.0495391434578136
+    mcmc_sample_ratio: 0.3
+    mcmc_step_decay_rate: 0.00184024257042405
+    min_mcmc_steps: 6
+    sigma: 6
+  maxclique-rb:
+    K: 1024
+    epsilon: 0.0294622556720235
+    epsilon_end: 0.0005376640358714117
+    mcmc_sample_ratio: 0.8
+    mcmc_step_decay_rate: 0.000318185611043056
+    min_mcmc_steps: 2
+    sigma: 10
+  twitter:
+    K: 512
+    epsilon: 0.0135596797209122
+    epsilon_end: 0.0152888201405962
+    mcmc_sample_ratio: 0.3
+    mcmc_step_decay_rate: 0.000177535367310531
+    min_mcmc_steps: 4
+    sigma: 1
+gwg:
+  maxcut-ba-r-ba-4-n-1024-1100:
+    K: 1024
+    epsilon: 0.00847115029331256
+    epsilon_end: 0.00766231728882989
+    mcmc_sample_ratio: 0.3
+    mcmc_step_decay_rate: 0.00753701388847553
+    min_mcmc_steps: 6
+    sigma: 20
+  maxcut-ba-r-ba-4-n-256-300:
+    K: 1024
+    epsilon: 0.00244342775072902
+    epsilon_end: 0.00184894116539867
+    mcmc_sample_ratio: 0.7
+    mcmc_step_decay_rate: 0.000175761179348375
+    min_mcmc_steps: 4
+    sigma: 20
+  maxcut-ba-r-ba-4-n-512-600:
+    K: 1024
+    epsilon: 0.000104893689946495
+    epsilon_end: 0.000210125305302907
+    mcmc_sample_ratio: 0.8
+    mcmc_step_decay_rate: 0.0546802831755186
+    min_mcmc_steps: 2
+    sigma: 20
+  maxcut-er-r-er-0.15-n-1024-1100:
+    K: 1024
+    epsilon: 0.00343561588744665
+    epsilon_end: 0.000257068138695782
+    mcmc_sample_ratio: 1
+    mcmc_step_decay_rate: 0.00992714029744028
+    min_mcmc_steps: 6
+    sigma: 15
+  maxcut-er-r-er-0.15-n-256-300:
+    K: 1024
+    epsilon: 0.00284123075150643
+    epsilon_end: 0.0165988932830653
+    mcmc_sample_ratio: 0.8
+    mcmc_step_decay_rate: 0.000791748374743943
+    min_mcmc_steps: 2
+    sigma: 20
+  maxcut-er-r-er-0.15-n-512-600:
+    K: 1024
+    epsilon: 0.00265313484512771
+    epsilon_end: 0.0507160907947451
+    mcmc_sample_ratio: 0.6
+    mcmc_step_decay_rate: 0.000192089790752113
+    min_mcmc_steps: 2
+    sigma: 20
+  mis-er_density-r-0.05:
+    K: 1024
+    epsilon: 0.000512013464561636
+    epsilon_end: 0.003562296307882
+    mcmc_sample_ratio: 0.4
+    mcmc_step_decay_rate: 0.000455017060447614
+    min_mcmc_steps: 8
+    sigma: 15
+  mis-er_density-r-0.10:
+    K: 512
+    epsilon: 0.013468234196306
+    epsilon_end: 0.00163515871079119
+    mcmc_sample_ratio: 0.8
+    mcmc_step_decay_rate: 0.000283349648326216
+    min_mcmc_steps: 4
+    sigma: 4
+  mis-er_density-r-0.20:
+    K: 1024
+    epsilon: 0.000424527581184569
+    epsilon_end: 0.00777247500481788
+    mcmc_sample_ratio: 0.4
+    mcmc_step_decay_rate: 0.000210865107600854
+    min_mcmc_steps: 8
+    sigma: 20
+  mis-er_density-r-0.25:
+    K: 1024
+    epsilon: 0.000117296444703616
+    epsilon_end: 0.01638286930228
+    mcmc_sample_ratio: 0.5
+    mcmc_step_decay_rate: 0.000119315228541093
+    min_mcmc_steps: 2
+    sigma: 20
+  mis-satlib:
+    K: 512
+    epsilon: 0.000123037265230358
+    epsilon_end: 0.000222653875816745
+    mcmc_sample_ratio: 0.6
+    mcmc_step_decay_rate: 0.0207456870172417
+    min_mcmc_steps: 6
+    sigma: 20
+  maxcut-optsicom:
+    K: 512
+    epsilon: 0.00389875489998115
+    epsilon_end: 0.00268791558994135
+    mcmc_sample_ratio: 1
+    mcmc_step_decay_rate: 0.000130956439577531
+    min_mcmc_steps: 2
+    sigma: 2
+  maxclique-rb:
+    K: 1024
+    epsilon: 0.000321191192127513
+    epsilon_end: 0.000104247015145364
+    mcmc_sample_ratio: 0.2
+    mcmc_step_decay_rate: 0.064869152118229
+    min_mcmc_steps: 6
+    sigma: 20
+  twitter:
+    K: 256
+    epsilon: 0.0311400264944021
+    epsilon_end: 0.000382075112856984
+    mcmc_sample_ratio: 0.3
+    mcmc_step_decay_rate: 0.0723158990720653
+    min_mcmc_steps: 8
+    sigma: 10
+path_auxiliary:
+  maxcut-ba-r-ba-4-n-1024-1100:
+    K: 512
+    epsilon: 0.0309597394240444
+    epsilon_end: 0.000215583070780387
+    mcmc_sample_ratio: 0.9
+    mcmc_step_decay_rate: 0.000284892515224522
+    min_mcmc_steps: 2
+    sigma: 20
+  maxcut-ba-r-ba-4-n-256-300:
+    K: 1024
+    epsilon: 0.00158768153505693
+    epsilon_end: 0.000548883104299243
+    mcmc_sample_ratio: 0.9
+    mcmc_step_decay_rate: 0.0146566455429861
+    min_mcmc_steps: 2
+    sigma: 20
+  maxcut-ba-r-ba-4-n-512-600:
+    K: 512
+    epsilon: 0.0791616983904405
+    epsilon_end: 0.000156376358006224
+    mcmc_sample_ratio: 0.8
+    mcmc_step_decay_rate: 0.000172540174480405
+    min_mcmc_steps: 2
+    sigma: 20
+  maxcut-er-r-er-0.15-n-1024-1100:
+    K: 512
+    epsilon: 0.00144061164434827
+    epsilon_end: 0.0118327126041131
+    mcmc_sample_ratio: 0.2
+    mcmc_step_decay_rate: 0.00081107277993718
+    min_mcmc_steps: 6
+    sigma: 20
+  maxcut-er-r-er-0.15-n-256-300:
+    K: 256
+    epsilon: 0.0136885568700551
+    epsilon_end: 0.000153057199879036
+    mcmc_sample_ratio: 0.2
+    mcmc_step_decay_rate: 0.00180359286112399
+    min_mcmc_steps: 6
+    sigma: 15
+  maxcut-er-r-er-0.15-n-512-600:
+    K: 1024
+    epsilon: 0.000236521730567916
+    epsilon_end: 0.000101493584579721
+    mcmc_sample_ratio: 0.9
+    mcmc_step_decay_rate: 0.00031077442040404
+    min_mcmc_steps: 2
+    sigma: 20
+  mis-er_density-r-0.05:
+    K: 256
+    epsilon: 0.00500696577547079
+    epsilon_end: 0.000115781731921186
+    mcmc_sample_ratio: 0.2
+    mcmc_step_decay_rate: 0.000331431202886228
+    min_mcmc_steps: 6
+    sigma: 20
+  mis-er_density-r-0.10:
+    K: 256
+    epsilon: 0.00472002501947493
+    epsilon_end: 0.0827841089064309
+    mcmc_sample_ratio: 0.8
+    mcmc_step_decay_rate: 0.00194383618610529
+    min_mcmc_steps: 2
+    sigma: 15
+  mis-er_density-r-0.20:
+    K: 1024
+    epsilon: 0.0301373412225439
+    epsilon_end: 0.000448292245644488
+    mcmc_sample_ratio: 0.8
+    mcmc_step_decay_rate: 0.00983730290302896
+    min_mcmc_steps: 32
+    sigma: 8
+  mis-er_density-r-0.25:
+    K: 1024
+    epsilon: 0.0134153161788451
+    epsilon_end: 0.000491954747430257
+    mcmc_sample_ratio: 0.4
+    mcmc_step_decay_rate: 0.00252776626287565
+    min_mcmc_steps: 8
+    sigma: 4
+  mis-satlib:
+    K: 256
+    epsilon: 0.000520003522664639
+    epsilon_end: 0.00137314527653253
+    mcmc_sample_ratio: 0.6
+    mcmc_step_decay_rate: 0.0238296853846674
+    min_mcmc_steps: 8
+    sigma: 10
+  maxcut-optsicom:
+    K: 256
+    epsilon: 0.00115067058501394
+    epsilon_end: 0.000130959691665608
+    mcmc_sample_ratio: 0.2
+    mcmc_step_decay_rate: 0.00714622941977238
+    min_mcmc_steps: 4
+    sigma: 20
+  maxclique-rb:
+    K: 256
+    epsilon: 0.000858850756172299
+    epsilon_end: 0.00436675656143721
+    mcmc_sample_ratio: 0.3
+    mcmc_step_decay_rate: 0.00234455591607987
+    min_mcmc_steps: 6
+    sigma: 20
+  twitter:
+    K: 256
+    epsilon: 0.00291380433526025
+    epsilon_end: 0.00162657240388297
+    mcmc_sample_ratio: 0.8
+    mcmc_step_decay_rate: 0.000359694355664441
+    min_mcmc_steps: 2
+    sigma: 15
