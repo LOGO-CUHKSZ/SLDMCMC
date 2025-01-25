@@ -37,9 +37,9 @@ if __name__ == "__main__":
     parser.add_argument('--chain_length', type=int, default=10000)
 
     args = parser.parse_args()
-    # #for testing
-    args.model='mis'
-    args.graph_type='er_density'
-    args.dmcmc_name='dmala'
-    args.cfg_str='r-0.05'
+    # # #for testing
+    # args.model='mis'
+    # args.graph_type='er_density'
+    # args.dmcmc_name='dmala'
+    # args.cfg_str='r-0.05'
     run_best(args)
