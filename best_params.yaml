@@ -87,7 +87,7 @@ dmala:
     mcmc_step_decay_rate: 0.0352220080695441
     min_mcmc_steps: 32
     sigma: 10
-  maxcut-optsicom:
+  maxcut-optsicom-r-b:
     K: 256
     epsilon: 0.0959935380329911
     epsilon_end: 0.0495391434578136
@@ -103,7 +103,7 @@ dmala:
     mcmc_step_decay_rate: 0.000318185611043056
     min_mcmc_steps: 2
     sigma: 10
-  twitter:
+  maxclique-twitter:
     K: 512
     epsilon: 0.0135596797209122
     epsilon_end: 0.0152888201405962
@@ -200,7 +200,7 @@ gwg:
     mcmc_step_decay_rate: 0.0207456870172417
     min_mcmc_steps: 6
     sigma: 20
-  maxcut-optsicom:
+  maxcut-optsicom-r-b:
     K: 512
     epsilon: 0.00389875489998115
     epsilon_end: 0.00268791558994135
@@ -216,7 +216,7 @@ gwg:
     mcmc_step_decay_rate: 0.064869152118229
     min_mcmc_steps: 6
     sigma: 20
-  twitter:
+  maxclique-twitter:
     K: 256
     epsilon: 0.0311400264944021
     epsilon_end: 0.000382075112856984
@@ -313,7 +313,7 @@ path_auxiliary:
     mcmc_step_decay_rate: 0.0238296853846674
     min_mcmc_steps: 8
     sigma: 10
-  maxcut-optsicom:
+  maxcut-optsicom-r-b:
     K: 256
     epsilon: 0.00115067058501394
     epsilon_end: 0.000130959691665608
@@ -329,7 +329,7 @@ path_auxiliary:
     mcmc_step_decay_rate: 0.00234455591607987
     min_mcmc_steps: 6
     sigma: 20
-  twitter:
+  maxclique-twitter:
     K: 256
     epsilon: 0.00291380433526025
     epsilon_end: 0.00162657240388297
