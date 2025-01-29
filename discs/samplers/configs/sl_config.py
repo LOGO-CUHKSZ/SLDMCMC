@@ -9,7 +9,7 @@ def get_config():
       epsilon_end=1e-2,
       use_snr_discretization=True,
       use_logarithmic_discretization=False,
-      T=100,
+      T=100.,
 
       K = 1024,
       min_mcmc_steps=6,

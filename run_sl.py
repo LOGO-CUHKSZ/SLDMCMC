@@ -23,6 +23,8 @@ def run_best(args):
         best_param['sigma'] = args.sigma
     if args.algorithm_name:
         best_param['algorithm_name'] = args.algorithm_name
+        if args.algorithm_name == 'classic':
+            best_param['T'] = 100
 
     model_config = f"discs/models/configs/{args.model}_config.py"
     sampler_config = "discs/samplers/configs/sl_config.py"

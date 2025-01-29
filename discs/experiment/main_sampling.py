@@ -8,6 +8,7 @@ import discs.common.experiment_saver as saver_mod
 from ml_collections import config_flags
 import datetime
 import wandb
+import os
 
 FLAGS = flags.FLAGS
 _EXPERIMENT_CONFIG = config_flags.DEFINE_config_file(
@@ -38,6 +39,7 @@ flags.DEFINE_string('cfg_str', None, 'Configuration string for the model')
 
 # sampler config especially for sl
 flags.DEFINE_string('algorithm_name', 'geometric_2_1', 'Algorithm name for the sampler')
+flags.DEFINE_string('T', None, 'specific T value for classi alpha')
 flags.DEFINE_string('epsilon', '1e-1', 'Epsilon value for the sampler ')
 flags.DEFINE_string('epsilon_end', '1e-2', 'Epsilon end value for the sampler')
 flags.DEFINE_boolean('use_snr_discretization', False, 'Whether to use SNR discretization')
@@ -78,6 +80,11 @@ def update_save_dir(config):
       save_root = save_root + '/' + config.experiment.exp_des
     else:
       save_root = save_root + '/' + time_stamp
+    # judge save_root/results.pkl exists, if exists, exit the program
+    if os.path.exists(save_root + '/results.pkl'):
+      print('results.pkl exists, exit the program')
+      exit()
+
     config.experiment.save_root = save_root
 
 
@@ -137,6 +144,8 @@ def get_main_config():
 
   if config.sampler.name == 'sl':
     config.sampler.algorithm_name = FLAGS.algorithm_name
+    if FLAGS.T is not None:
+      config.sampler.T = float(FLAGS.T)
     config.sampler.epsilon = float(FLAGS.epsilon)
     config.sampler.epsilon_end = float(FLAGS.epsilon_end)
     config.sampler.use_snr_discretization = FLAGS.use_snr_discretization
