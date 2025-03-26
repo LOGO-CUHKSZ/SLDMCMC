@@ -41,13 +41,17 @@ def run_best(args):
         cmds.append('--{}={}'.format(key, val))
     cmds = ['python'] + cmds
     env = os.environ.copy()
-    env['CUDA_VISIBLE_DEVICES'] = str(args.device)
+    if isinstance(args.device, list):
+        env['CUDA_VISIBLE_DEVICES'] = ','.join(map(str, args.device))
+    else:
+        env['CUDA_VISIBLE_DEVICES'] = str(args.device)
     subprocess.run(cmds, env=env, check=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument('--device', type=int, default=0)
+    parser.add_argument('--device', type=int, default=0, nargs='+',
+                        help='GPU device(s) to use, can be single value or list')
     parser.add_argument('--use_wandb', type=str, default='False')
     parser.add_argument('--model', type=str, help='Model name')
     parser.add_argument('--graph_type', type=str, default=None, help='graph type name')
@@ -64,8 +68,8 @@ if __name__ == "__main__":
     parser.add_argument('--algorithm_name', type=str, default=None)
 
     args = parser.parse_args()
-    # args.model='mis'
-    # args.graph_type='er_density'
-    # args.dmcmc_name='dmala'
-    # args.cfg_str='r-0.05'
+    args.model='maxcut'
+    args.graph_type='er'
+    args.dmcmc_name='dmala'
+    args.cfg_str='r-er-0.15-n-1024-1100'
     run_best(args)

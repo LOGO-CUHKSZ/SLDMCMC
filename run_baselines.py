@@ -18,17 +18,23 @@ def run_best(args):
     cfg_str = args.cfg_str if args.cfg_str else ""
     chain_length = args.chain_length
 
-    python_cmd = 'discs/experiment/main_sampling.py --exp_des={}_{} --use_wandb={} --test_time={} --log_every_steps=1 --model_config={} --sampler_config={} --config={} --run_local={} --graph_type={} --cfg_str={} --chain_length={} '.format(args.dmcmc_name, args.exp_des, args.use_wandb, args.test_time, model_config, sampler_config,exp_config,run_local,graph_type,cfg_str,chain_length)
+    python_cmd = 'discs/experiment/main_sampling.py --exp_des={}_{} --use_wandb={} --test_time={} --log_every_steps=1 --model_config={} --sampler_config={} --config={} --run_local={} --graph_type={} --cfg_str={} --chain_length={} '.format(
+        args.dmcmc_name, args.exp_des, args.use_wandb, args.test_time, 
+        model_config, sampler_config, exp_config, run_local, graph_type, cfg_str, chain_length)
     cmds = python_cmd.split()
     cmds = ['python'] + cmds
     env = os.environ.copy()
-    env['CUDA_VISIBLE_DEVICES'] = args.device
+    if isinstance(args.device, list):
+        env['CUDA_VISIBLE_DEVICES'] = ','.join(map(str, args.device))
+    else:
+        env['CUDA_VISIBLE_DEVICES'] = str(args.device)
     subprocess.run(cmds, env=env, check=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument('--device', type=str, default='0')
+    parser.add_argument('--device', type=int, default=0, nargs='+',
+                      help='GPU device(s) to use, can be single value or list (e.g., --device 0 or --device 0 1)')
     parser.add_argument('--use_wandb', type=str, default='False')
     parser.add_argument('--model', type=str, help='Model name')
     parser.add_argument('--graph_type', type=str, default=None, help='graph type name')
