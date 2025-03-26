@@ -630,6 +630,13 @@ class CO_Experiment(Experiment):
           state=state,
           x_mask=params['mask'],
       )
+
+      if self.config.test_time:
+        new_x = new_x.block_until_ready()
+        state=jax.tree_map(lambda x: x.block_until_ready() if hasattr(x, 'block_until_ready') else x, state)
+        if hasattr(acc, 'block_until_ready'):
+            acc = acc.block_until_ready()
+
       running_time += time.time() - start
       if step % self.config.log_every_steps == 0:
         traj_info['time'].append(running_time)
@@ -650,8 +657,6 @@ class CO_Experiment(Experiment):
         if self.logger:
           self.logger.log({'ratio': jax.device_put(ratio, jax.devices('cpu')[0]).mean(), 'running time': running_time})
           self.logger.log({'best ratio': br.mean(), 'running time': running_time})
-        # else:
-        #   print('best ratio:', br.mean(), 'ratio:', jax.device_put(ratio, jax.devices('cpu')[0]).mean(), 'running time:', running_time)
 
         chain.append(br)
 
@@ -691,6 +696,11 @@ class CO_Experiment(Experiment):
           state=state,
           x_mask=params['mask'],
       )
+      if self.config.test_time:
+        new_x = new_x.block_until_ready()
+        state=jax.tree_map(lambda x: x.block_until_ready() if hasattr(x, 'block_until_ready') else x, state)
+        if hasattr(acc, 'block_until_ready'):
+            acc = acc.block_until_ready()
       running_time += time.time() - start
       if step % self.config.log_every_steps == 0:
         traj_info['time'].append(running_time)

@@ -35,7 +35,7 @@ def run_best(args):
     cfg_str = args.cfg_str if args.cfg_str else ""
     chain_length = args.chain_length
 
-    python_cmd = 'discs/experiment/main_sampling.py --exp_des={}_{} --use_wandb={} --log_every_steps=1 --model_config={} --sampler_config={} --config={} --run_local={} --graph_type={} --dmcmc_name={} --cfg_str={} --chain_length={} '.format(args.dmcmc_name, args.exp_des, args.use_wandb, model_config, sampler_config,exp_config,run_local,graph_type,dmcmc_name,cfg_str,chain_length)
+    python_cmd = 'discs/experiment/main_sampling.py --exp_des={}_{} --use_wandb={} --test_time={} --log_every_steps=1 --model_config={} --sampler_config={} --config={} --run_local={} --graph_type={} --dmcmc_name={} --cfg_str={} --chain_length={} '.format(args.dmcmc_name, args.exp_des, args.use_wandb, args.test_time, model_config, sampler_config,exp_config,run_local,graph_type,dmcmc_name,cfg_str,chain_length)
     cmds = python_cmd.split()
     for key, val in best_param.items():
         cmds.append('--{}={}'.format(key, val))
@@ -48,12 +48,13 @@ def run_best(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument('--device', type=int, default=0)
-    parser.add_argument('--use_wandb', type=bool, default=False)
+    parser.add_argument('--use_wandb', type=str, default='False')
     parser.add_argument('--model', type=str, help='Model name')
     parser.add_argument('--graph_type', type=str, default=None, help='graph type name')
     parser.add_argument('--dmcmc_name', type=str, default='path_auxiliary', help='dmcmc name')
     parser.add_argument('--cfg_str', type=str, default=None, help='Configuration string')
     parser.add_argument('--chain_length', type=int, default=10000)
+    parser.add_argument('--test_time', type=str, default='False')
     parser.add_argument('--exp_des', type=str, default=None, help='Experiment description')
 
     # change params for ablation
