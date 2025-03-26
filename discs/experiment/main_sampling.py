@@ -21,6 +21,7 @@ _RUN_LOCAL = flags.DEFINE_boolean('run_local', False, 'if runnng local')
 # experiment config
 flags.DEFINE_boolean('use_wandb', False, 'Whether to use wandb for logging')
 flags.DEFINE_boolean('set_wandb_name', False, 'Whether to set wandb name')
+flags.DEFINE_boolean('test_time', False, 'Whether to test time, sync jax output')
 flags.DEFINE_string('wandb_des', None, 'Whether to use wandb description')
 flags.DEFINE_string('exp_des', None, 'description for the experiment')
 
@@ -129,6 +130,8 @@ def get_main_config():
   config.experiment.set_wandb_name = FLAGS.set_wandb_name
   config.experiment.wandb_des = FLAGS.wandb_des
   config.experiment.exp_des = FLAGS.exp_des
+  config.experiment.test_time = FLAGS.test_time
+
   if FLAGS.batch_size is not None:
     config.experiment.batch_size = int(FLAGS.batch_size)
   if FLAGS.chain_length is not None:
