@@ -64,8 +64,4 @@ if __name__ == "__main__":
     parser.add_argument('--algorithm_name', type=str, default=None)
 
     args = parser.parse_args()
-    # args.model='mis'
-    # args.graph_type='er_density'
-    # args.dmcmc_name='dmala'
-    # args.cfg_str='r-0.05'
     run_best(args)

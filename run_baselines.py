@@ -39,9 +39,4 @@ if __name__ == "__main__":
     parser.add_argument('--exp_des', type=str, default=None, help='Experiment description')
 
     args = parser.parse_args()
-    # # #for testing
-    # args.model='mis'
-    # args.graph_type='er_density'
-    # args.dmcmc_name='dmala'
-    # args.cfg_str='r-0.05'
     run_best(args)
